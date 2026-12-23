@@ -905,27 +905,24 @@ select {
   position: relative;
   width: 100%;
   height: 410px;
-  background:
+  background-color: #0a0d12;
+  background-image:
     radial-gradient(circle at 50% 60%, rgba(59, 130, 246, 0.08), transparent 65%),
-    repeating-linear-gradient(
-      0deg,
-      rgba(255, 255, 255, 0.03) 0px,
-      rgba(255, 255, 255, 0.03) 1px,
-      transparent 1px,
-      transparent 40px
-    ),
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.03) 0px,
-      rgba(255, 255, 255, 0.03) 1px,
-      transparent 1px,
-      transparent 40px
-    ),
-    #0a0d12;
+    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 100% 100%, 5% 100%, 100% 5%;
   border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
   user-select: none;
+}
+
+.stage-floorplan.drag-mode {
+  background-image:
+    radial-gradient(circle at 50% 60%, rgba(59, 130, 246, 0.1), transparent 65%),
+    linear-gradient(to right, rgba(59, 130, 246, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(59, 130, 246, 0.16) 1px, transparent 1px);
+  border-color: rgba(59, 130, 246, 0.55);
 }
 
 .stage-zone {
@@ -982,11 +979,13 @@ select {
   gap: 3px;
   cursor: pointer;
   z-index: 2;
+  transition: left 0.09s cubic-bezier(0.2, 0.9, 0.3, 1), top 0.09s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
 .fx-node.dragging {
   cursor: grabbing;
   z-index: 10;
+  transition: left 0.05s ease-out, top 0.05s ease-out;
 }
 
 .fx-disc {
@@ -1062,6 +1061,46 @@ select {
   align-items: center;
   font-size: 0.84rem;
   font-weight: 600;
+}
+
+.color-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.color-opt-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.08s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.color-opt-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.color-opt-btn.active {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+
+.color-opt-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
 }
 
 .slider-row {

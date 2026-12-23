@@ -637,13 +637,20 @@ async function saveLightingEditor() {
 }
 
 // 2D Stage Floor Plan & Smart Fixture Inspector
+const GRID_STEP = 5; // 5% snap-to-grid (20x20 stage grid)
+const snapGrid = (pct, min = 5, max = 95) =>
+  Math.max(min, Math.min(max, Math.round(pct / GRID_STEP) * GRID_STEP));
+
 const FIXTURE_COLOR_PRESETS = [
-  { labelZh: '暖白講道', labelEn: 'Warm White', r: 255, g: 225, b: 175, w: 220 },
-  { labelZh: '自然白', labelEn: 'Daylight', r: 255, g: 248, b: 240, w: 255 },
-  { labelZh: '敬拜藍', labelEn: 'Worship Blue', r: 50, g: 100, b: 255, w: 0 },
-  { labelZh: '敬拜紫', labelEn: 'Purple', r: 165, g: 70, b: 255, w: 0 },
-  { labelZh: '禱告橘', labelEn: 'Amber', r: 255, g: 140, b: 30, w: 20 },
-  { labelZh: '青藍', labelEn: 'Cyan', r: 30, g: 220, b: 240, w: 0 },
+  { labelZh: '講道暖白', labelEn: 'Warm White', hex: '#ffe1af', r: 255, g: 225, b: 175, w: 220 },
+  { labelZh: '自然白', labelEn: 'Daylight', hex: '#fff8f0', r: 255, g: 248, b: 240, w: 255 },
+  { labelZh: '禱告暖橘', labelEn: 'Amber', hex: '#ff8c1e', r: 255, g: 140, b: 30, w: 20 },
+  { labelZh: '敬拜深藍', labelEn: 'Worship Blue', hex: '#3264ff', r: 50, g: 100, b: 255, w: 0 },
+  { labelZh: '敬拜紫', labelEn: 'Purple', hex: '#a546ff', r: 165, g: 70, b: 255, w: 0 },
+  { labelZh: '青藍', labelEn: 'Cyan', hex: '#1edcf0', r: 30, g: 220, b: 240, w: 0 },
+  { labelZh: '柔和粉紫', labelEn: 'Rose', hex: '#ec4899', r: 236, g: 72, b: 153, w: 0 },
+  { labelZh: '翠綠點綴', labelEn: 'Emerald', hex: '#10b981', r: 16, g: 185, b: 129, w: 0 },
+  { labelZh: '熱情紅', labelEn: 'Deep Red', hex: '#ef4444', r: 239, g: 68, b: 68, w: 0 },
 ];
 
 function fixtureCssColor(v) {
@@ -720,12 +727,21 @@ function renderFixtureInspector(fixtures) {
         : `Controlling ${selected.length} Fixtures`;
   $('inspectorTitle').textContent = titleText;
 
-  const colorChips = FIXTURE_COLOR_PRESETS.map(
-    (c, i) =>
-      `<button type="button" class="chip" data-fx-color="${i}">${escapeHtml(
-        lang === 'zh' ? c.labelZh : c.labelEn,
-      )}</button>`,
-  ).join('');
+  const colorButtons = FIXTURE_COLOR_PRESETS.map((c, i) => {
+    const isMatch =
+      Math.abs(first.values.r - c.r) <= 18 &&
+      Math.abs(first.values.g - c.g) <= 18 &&
+      Math.abs(first.values.b - c.b) <= 18;
+    return `
+      <button type="button"
+              class="color-opt-btn ${isMatch ? 'active' : ''}"
+              data-fx-color="${i}"
+              style="background:linear-gradient(135deg, ${c.hex}33, #1e2530 70%);border-color:${isMatch ? '#fff' : c.hex + '88'}">
+        <span class="color-opt-dot" style="background:${c.hex};box-shadow:0 0 8px ${c.hex}"></span>
+        <span>${escapeHtml(lang === 'zh' ? c.labelZh : c.labelEn)}</span>
+      </button>
+    `;
+  }).join('');
 
   const xyHtml = hasMover
     ? `
@@ -798,13 +814,18 @@ function renderFixtureInspector(fixtures) {
 
     <div class="insp-section">
       <div class="insp-head">
-        <span>🎨 ${lang === 'zh' ? '顏色與色溫 (RGBW)' : 'Color & RGBW'}</span>
+        <span>🎨 ${lang === 'zh' ? '燈光顏色（點選套用）' : 'Lighting Color (Tap to Apply)'}</span>
       </div>
-      <div class="quick-chips">${colorChips}</div>
-      <div class="slider-row"><span>Red</span><input type="range" min="0" max="255" value="${first.values.r}" data-fx-slider="r" /><span>${first.values.r}</span></div>
-      <div class="slider-row"><span>Green</span><input type="range" min="0" max="255" value="${first.values.g}" data-fx-slider="g" /><span>${first.values.g}</span></div>
-      <div class="slider-row"><span>Blue</span><input type="range" min="0" max="255" value="${first.values.b}" data-fx-slider="b" /><span>${first.values.b}</span></div>
-      <div class="slider-row"><span>White</span><input type="range" min="0" max="255" value="${first.values.w}" data-fx-slider="w" /><span>${first.values.w}</span></div>
+      <div class="color-swatch-grid">${colorButtons}</div>
+      <details class="ed-advanced">
+        <summary>🎛️ ${lang === 'zh' ? '進階：RGBW 細部拉桿微調' : 'Advanced: RGBW Fine Sliders'}</summary>
+        <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+          <div class="slider-row"><span>Red</span><input type="range" min="0" max="255" value="${first.values.r}" data-fx-slider="r" /><span>${first.values.r}</span></div>
+          <div class="slider-row"><span>Green</span><input type="range" min="0" max="255" value="${first.values.g}" data-fx-slider="g" /><span>${first.values.g}</span></div>
+          <div class="slider-row"><span>Blue</span><input type="range" min="0" max="255" value="${first.values.b}" data-fx-slider="b" /><span>${first.values.b}</span></div>
+          <div class="slider-row"><span>White</span><input type="range" min="0" max="255" value="${first.values.w}" data-fx-slider="w" /><span>${first.values.w}</span></div>
+        </div>
+      </details>
     </div>
 
     ${xyHtml}
@@ -1316,7 +1337,11 @@ $('btnResetFixtures').addEventListener('click', async () => {
   await postJson('/api/lighting/fixtures/reset');
 });
 
-// Floor Plan click-to-select & drag-to-reposition
+$('chkDragLayout').addEventListener('change', (e) => {
+  $('stageFloorPlan').classList.toggle('drag-mode', e.target.checked);
+});
+
+// Floor Plan click-to-select & snap-to-grid drag-to-reposition
 $('stageFloorPlan').addEventListener('pointerdown', (e) => {
   const node = e.target.closest('.fx-node');
   if (!node) return;
@@ -1340,12 +1365,12 @@ $('stageFloorPlan').addEventListener('pointerdown', (e) => {
 window.addEventListener('pointermove', (e) => {
   if (draggingFixtureId) {
     const rect = $('stageFloorPlan').getBoundingClientRect();
-    const x = Math.max(4, Math.min(96, ((e.clientX - rect.left) / rect.width) * 100));
-    const y = Math.max(6, Math.min(94, ((e.clientY - rect.top) / rect.height) * 100));
+    const x = snapGrid(((e.clientX - rect.left) / rect.width) * 100);
+    const y = snapGrid(((e.clientY - rect.top) / rect.height) * 100, 10, 90);
     const node = $('floorPlanFixtures').querySelector(`[data-fx-id="${draggingFixtureId}"]`);
     if (node) {
-      node.style.left = `${x.toFixed(1)}%`;
-      node.style.top = `${y.toFixed(1)}%`;
+      node.style.left = `${x}%`;
+      node.style.top = `${y}%`;
     }
     return;
   }
@@ -1362,8 +1387,8 @@ window.addEventListener('pointermove', (e) => {
 window.addEventListener('pointerup', (e) => {
   if (draggingFixtureId) {
     const rect = $('stageFloorPlan').getBoundingClientRect();
-    const x = Math.max(4, Math.min(96, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
-    const y = Math.max(6, Math.min(94, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+    const x = snapGrid(((e.clientX - rect.left) / rect.width) * 100);
+    const y = snapGrid(((e.clientY - rect.top) / rect.height) * 100, 10, 90);
     const id = draggingFixtureId;
     draggingFixtureId = null;
     void apiRequest('/api/lighting/fixtures/config', 'PUT', { id, patch: { x, y } });
