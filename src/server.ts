@@ -198,6 +198,30 @@ export async function startServer(port = PORT, host = HOST) {
         return sendJson(res, 200, { ok: true, snapshot: engine.getSnapshot() });
       }
 
+      if (req.method === 'POST' && url.pathname === '/api/lighting/fixtures/values') {
+        const body = await readJson(req);
+        const ids = Array.isArray(body.ids) ? body.ids.map(String) : [];
+        const updated = await engine.lighting.updateFixtureValues(
+          ids,
+          body.values || {},
+        );
+        return sendJson(res, 200, { ok: true, updated });
+      }
+
+      if (req.method === 'PUT' && url.pathname === '/api/lighting/fixtures/config') {
+        const body = await readJson(req);
+        const updated = await engine.lighting.updateFixtureConfig(
+          String(body.id || ''),
+          body.patch || {},
+        );
+        return sendJson(res, 200, { ok: true, fixture: updated });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/lighting/fixtures/reset') {
+        const fixtures = await engine.lighting.resetFixtures();
+        return sendJson(res, 200, { ok: true, fixtures });
+      }
+
       // Static files from public/
       const reqPath = url.pathname === '/' ? '/index.html' : url.pathname;
       const safePath = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');

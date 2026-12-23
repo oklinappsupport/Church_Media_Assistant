@@ -28,7 +28,17 @@
       </div>
     </header>
 
-    <main class="grid">
+    <!-- Main Media Hub Tabs -->
+    <nav class="hub-tabs" role="tablist">
+      <button id="tabBtnSound" class="hub-tab active" data-tab="sound">
+        🎙️ <span data-zh="音控與總控 (Qu-24 + 音控執事)" data-en="Sound & Talkback Hub">音控與總控 (Qu-24 + 音控執事)</span>
+      </button>
+      <button id="tabBtnLighting" class="hub-tab" data-tab="lighting">
+        💡 <span data-zh="舞台燈光平面圖 (QLC+ · 10 燈)" data-en="Stage Lighting Floor Plan (QLC+)">舞台燈光平面圖 (QLC+ · 10 燈)</span>
+      </button>
+    </nav>
+
+    <main id="tabPanelSound" class="grid">
       <!-- Unified Talkback & Question Hub -->
       <section class="card talkback-card">
         <div class="card-head">
@@ -130,49 +140,22 @@
         </details>
       </section>
 
-      <!-- QLC+ Lighting & Media Hub Card -->
-      <section class="card lighting-card">
-        <div class="card-head">
-          <div>
-            <h2 data-zh="💡 QLC+ 燈光控制與音燈連動" data-en="💡 QLC+ Lighting & Sound-Light Hub">💡 QLC+ 燈光控制與音燈連動</h2>
-            <div class="subtitle" id="lightingStatusMsg">QLC+ Simulator ready</div>
-          </div>
-          <div class="head-right">
-            <label class="toggle">
-              <input type="checkbox" id="chkLinkLight" checked />
-              <span data-zh="🔗 聲音與燈光連動" data-en="🔗 Link Sound + Light">🔗 聲音與燈光連動</span>
-            </label>
-            <button id="btnUndoLight" class="btn btn-secondary btn-sm" disabled data-zh="↩️ 還原燈光" data-en="↩️ Undo Light">↩️ 還原燈光</button>
-            <button id="btnEditLightingInline" class="btn btn-ghost btn-sm">
-              ⚙️ <span data-zh="設定燈光場景" data-en="Setup Scenes">設定燈光場景</span>
-            </button>
-          </div>
-        </div>
-
+      <!-- Compact Sound + Light Cue Link Bar (on Sound Tab) -->
+      <section class="card cue-banner-card">
         <div class="cue-link-bar">
-          <span class="preset-label" data-zh="主日模式快速切換（聲音 + 燈光）：" data-en="Service Mode Cues (Sound + Light):">
-            主日模式快速切換（聲音 + 燈光）：
+          <span class="preset-label" data-zh="主日模式快速切換（Qu-24 + QLC+ 連動）：" data-en="Service Mode Cues (Qu-24 + QLC+):">
+            主日模式快速切換（Qu-24 + QLC+ 連動）：
           </span>
           <button id="btnCueWorship" class="btn btn-primary btn-sm">🎵 <span data-zh="切換敬拜模式" data-en="Worship Mode">切換敬拜模式</span></button>
           <button id="btnCueSermon" class="btn btn-accent btn-sm">🎤 <span data-zh="切換講道模式" data-en="Sermon Mode">切換講道模式</span></button>
+          <label class="toggle" style="margin-left:auto">
+            <input type="checkbox" id="chkLinkLight" checked />
+            <span data-zh="🔗 聲音與燈光連動" data-en="🔗 Link Sound + Light">🔗 聲音與燈光連動</span>
+          </label>
+          <button id="btnJumpLightingTab" class="btn btn-ghost btn-sm" data-zh="開啟舞台燈光平面圖 →" data-en="Open Stage Floor Plan →">
+            開啟舞台燈光平面圖 →
+          </button>
         </div>
-
-        <div class="light-scene-grid" id="lightSceneGrid"></div>
-
-        <details class="hardware-drawer">
-          <summary data-zh="連線至實體 QLC+ 燈控電腦 (WebSocket 9999)" data-en="Connect to Real QLC+ (WebSocket 9999)">
-            連線至實體 QLC+ 燈控電腦 (WebSocket 9999)
-          </summary>
-          <div class="hw-row">
-            <input id="qlcHostInput" type="text" placeholder="127.0.0.1" value="127.0.0.1" />
-            <input id="qlcPortInput" type="text" placeholder="9999" value="9999" style="width:82px" />
-            <button id="btnConnectQlc" class="btn btn-secondary btn-sm">連線 QLC+</button>
-            <button id="btnConnectQlcSim" class="btn btn-ghost btn-sm">切回燈光模擬器</button>
-          </div>
-          <p class="hw-note" data-zh="在 Mac mini 啟動 QLC+ 時加上 -w（或開啟 Web Access），連線後會自動抓出所有 QLC+ 場景清單。" data-en="Start QLC+ with -w (Web Access enabled). Connecting automatically discovers all QLC+ functions.">
-            在 Mac mini 啟動 QLC+ 時加上 -w（或開啟 Web Access），連線後會自動抓出所有 QLC+ 場景清單。
-          </p>
-        </details>
       </section>
 
       <!-- Live Channel Strips -->
@@ -199,6 +182,88 @@
         </div>
         <div class="subtitle" id="diagStatusText">Session log active</div>
         <ul id="activityList" class="activity-list"></ul>
+      </section>
+    </main>
+
+    <!-- TAB 2: Stage Lighting Floor Plan & QLC+ Controller -->
+    <main id="tabPanelLighting" class="grid" hidden>
+      <!-- QLC+ Connection & IP Address Bar -->
+      <section class="card qlc-conn-card">
+        <div class="card-head">
+          <div>
+            <h2 data-zh="💡 QLC+ 燈控主機連線設定 (IP / WebSocket)" data-en="💡 QLC+ Host Connection (IP / WebSocket)">
+              💡 QLC+ 燈控主機連線設定 (IP / WebSocket)
+            </h2>
+            <div class="subtitle" id="lightingStatusMsg">QLC+ Simulator ready</div>
+          </div>
+          <div class="head-right">
+            <button id="btnUndoLight" class="btn btn-secondary btn-sm" disabled data-zh="↩️ 還原場景" data-en="↩️ Undo Scene">↩️ 還原場景</button>
+            <button id="btnEditLightingInline" class="btn btn-secondary btn-sm">
+              ⚙️ <span data-zh="QLC+ 場景對應" data-en="Scene Mapping">QLC+ 場景對應</span>
+            </button>
+          </div>
+        </div>
+        <div class="hw-row">
+          <label for="qlcHostInput" class="preset-label" data-zh="QLC+ 電腦 IP：" data-en="QLC+ IP:">QLC+ 電腦 IP：</label>
+          <input id="qlcHostInput" type="text" placeholder="192.168.1.10 或 127.0.0.1" value="127.0.0.1" />
+          <label for="qlcPortInput" class="preset-label">Port:</label>
+          <input id="qlcPortInput" type="text" placeholder="9999" value="9999" style="width:80px" />
+          <button id="btnConnectQlc" class="btn btn-primary btn-sm" data-zh="連線實體 QLC+" data-en="Connect QLC+">連線實體 QLC+</button>
+          <button id="btnConnectQlcSim" class="btn btn-ghost btn-sm" data-zh="模擬器模式" data-en="Simulator">模擬器模式</button>
+          <span class="hw-note" style="margin:0" data-zh="（Mac mini 啟動 QLC+ 需加上 -w；IP 會自動記住）" data-en="(Start QLC+ with -w; IP is saved automatically)">
+            （Mac mini 啟動 QLC+ 需加上 -w；IP 會自動記住）
+          </span>
+        </div>
+      </section>
+
+      <!-- 2D Stage Floor Plan -->
+      <section class="card floorplan-card">
+        <div class="card-head">
+          <h2 data-zh="講台燈光平面圖 (2× COLORado · 4× Washer · 4× Moving Head)" data-en="Stage Floor Plan (2× COLORado · 4× Washer · 4× Moving Head)">
+            講台燈光平面圖 (2× COLORado · 4× Washer · 4× Moving Head)
+          </h2>
+          <div class="head-right">
+            <label class="toggle">
+              <input type="checkbox" id="chkDragLayout" />
+              <span data-zh="🖐️ 拖曳調整燈具位置" data-en="🖐️ Drag to Reposition">🖐️ 拖曳調整燈具位置</span>
+            </label>
+            <button id="btnResetFixtures" class="btn btn-ghost btn-sm" data-zh="重設預設燈位" data-en="Reset Layout">重設預設燈位</button>
+          </div>
+        </div>
+
+        <div class="group-select-bar">
+          <span class="preset-label" data-zh="快速選取：" data-en="Select Group:">快速選取：</span>
+          <button type="button" class="chip" data-select-group="all">✨ 全部 10 燈</button>
+          <button type="button" class="chip" data-select-group="colorado">🔆 2× COLORado</button>
+          <button type="button" class="chip" data-select-group="washer">🎨 4× Washer</button>
+          <button type="button" class="chip" data-select-group="moving_head">🔦 4× Moving Head</button>
+          <button type="button" class="chip" data-select-group="none">清除選取</button>
+        </div>
+
+        <div id="stageFloorPlan" class="stage-floorplan">
+          <div class="stage-zone stage-back-wall">後牆 / 十字架背景 (Back Wall)</div>
+          <div class="stage-zone stage-worship-area">敬拜團區 (Worship Area)</div>
+          <div class="stage-zone stage-pulpit">講台 (Pulpit)</div>
+          <div class="stage-zone stage-front-edge">▼ 會眾方向 (Congregation) ▼</div>
+          <div id="floorPlanFixtures"></div>
+        </div>
+      </section>
+
+      <!-- Smart Selected Fixture Inspector -->
+      <section class="card inspector-card">
+        <div class="card-head">
+          <h2 id="inspectorTitle" data-zh="燈具控制台" data-en="Fixture Inspector">燈具控制台</h2>
+          <span class="mode-pill" id="inspectorCount">已選 0 燈</span>
+        </div>
+        <div id="inspectorBody" class="inspector-body"></div>
+      </section>
+
+      <!-- QLC+ Service Scenes Bar -->
+      <section class="card lighting-card">
+        <div class="card-head">
+          <h2 data-zh="QLC+ 常用聚會場景 (一鍵切換)" data-en="QLC+ Service Scenes (One-Tap)">QLC+ 常用聚會場景 (一鍵切換)</h2>
+        </div>
+        <div class="light-scene-grid" id="lightSceneGrid"></div>
       </section>
     </main>
 

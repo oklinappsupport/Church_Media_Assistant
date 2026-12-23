@@ -3,6 +3,40 @@ import path from 'node:path';
 
 export type LightCueLink = 'none' | 'worship' | 'sermon';
 
+export type FixtureType = 'colorado' | 'washer' | 'moving_head';
+
+export type FixtureChannelOffsets = {
+  dimmer?: number;
+  r?: number;
+  g?: number;
+  b?: number;
+  w?: number;
+  pan?: number;
+  tilt?: number;
+};
+
+export type FixtureValues = {
+  dimmer: number; // 0..100 (%)
+  r: number; // 0..255
+  g: number; // 0..255
+  b: number; // 0..255
+  w: number; // 0..255
+  pan: number; // 0..255 (128 = center)
+  tilt: number; // 0..255 (128 = center)
+};
+
+export type LightFixtureConfig = {
+  id: string;
+  nameZh: string;
+  nameEn: string;
+  type: FixtureType;
+  x: number; // 0..100 (% across stage width)
+  y: number; // 0..100 (% from back wall to front edge)
+  dmxStart: number; // 1..512
+  offsets: FixtureChannelOffsets;
+  values: FixtureValues;
+};
+
 export type LightSceneConfig = {
   key: string;
   labelZh: string;
@@ -18,6 +52,14 @@ export type QlcDiscoveredFunction = {
   name: string;
 };
 
+export type LightingPersistedFile = {
+  version: 2;
+  host: string;
+  port: number;
+  scenes: LightSceneConfig[];
+  fixtures: LightFixtureConfig[];
+};
+
 export type LightingState = {
   mode: 'simulator' | 'qlc';
   connected: boolean;
@@ -29,6 +71,7 @@ export type LightingState = {
   previousSceneKey: string | null;
   discoveredFunctions: QlcDiscoveredFunction[];
   scenes: LightSceneConfig[];
+  fixtures: LightFixtureConfig[];
 };
 
 export const DEFAULT_LIGHT_SCENES: LightSceneConfig[] = [
@@ -79,6 +122,126 @@ export const DEFAULT_LIGHT_SCENES: LightSceneConfig[] = [
   },
 ];
 
+/**
+ * Default church rig: 2x COLORado + 4x Washer + 4x Moving Head.
+ * DMX start addresses and offsets are editable right in the web UI.
+ */
+export const DEFAULT_FIXTURES: LightFixtureConfig[] = [
+  // 2x COLORado (Front Key Wash)
+  {
+    id: 'colorado-1',
+    nameZh: 'COLORado 左',
+    nameEn: 'COLORado L',
+    type: 'colorado',
+    x: 26,
+    y: 82,
+    dmxStart: 1,
+    offsets: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 },
+    values: { dimmer: 75, r: 255, g: 220, b: 170, w: 200, pan: 128, tilt: 128 },
+  },
+  {
+    id: 'colorado-2',
+    nameZh: 'COLORado 右',
+    nameEn: 'COLORado R',
+    type: 'colorado',
+    x: 74,
+    y: 82,
+    dmxStart: 11,
+    offsets: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 },
+    values: { dimmer: 75, r: 255, g: 220, b: 170, w: 200, pan: 128, tilt: 128 },
+  },
+  // 4x Washers (Back / Stage Wash)
+  {
+    id: 'washer-1',
+    nameZh: 'Washer 1',
+    nameEn: 'Washer 1',
+    type: 'washer',
+    x: 16,
+    y: 18,
+    dmxStart: 21,
+    offsets: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 },
+    values: { dimmer: 80, r: 70, g: 90, b: 255, w: 0, pan: 128, tilt: 128 },
+  },
+  {
+    id: 'washer-2',
+    nameZh: 'Washer 2',
+    nameEn: 'Washer 2',
+    type: 'washer',
+    x: 38,
+    y: 18,
+    dmxStart: 31,
+    offsets: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 },
+    values: { dimmer: 80, r: 70, g: 90, b: 255, w: 0, pan: 128, tilt: 128 },
+  },
+  {
+    id: 'washer-3',
+    nameZh: 'Washer 3',
+    nameEn: 'Washer 3',
+    type: 'washer',
+    x: 62,
+    y: 18,
+    dmxStart: 41,
+    offsets: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 },
+    values: { dimmer: 80, r: 70, g: 90, b: 255, w: 0, pan: 128, tilt: 128 },
+  },
+  {
+    id: 'washer-4',
+    nameZh: 'Washer 4',
+    nameEn: 'Washer 4',
+    type: 'washer',
+    x: 84,
+    y: 18,
+    dmxStart: 51,
+    offsets: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 },
+    values: { dimmer: 80, r: 70, g: 90, b: 255, w: 0, pan: 128, tilt: 128 },
+  },
+  // 4x Moving Heads (Mid/Back Truss)
+  {
+    id: 'mover-1',
+    nameZh: 'Moving Head 1',
+    nameEn: 'Moving Head 1',
+    type: 'moving_head',
+    x: 15,
+    y: 44,
+    dmxStart: 61,
+    offsets: { pan: 0, tilt: 1, dimmer: 2, r: 3, g: 4, b: 5, w: 6 },
+    values: { dimmer: 70, r: 130, g: 90, b: 255, w: 0, pan: 145, tilt: 150 },
+  },
+  {
+    id: 'mover-2',
+    nameZh: 'Moving Head 2',
+    nameEn: 'Moving Head 2',
+    type: 'moving_head',
+    x: 38,
+    y: 44,
+    dmxStart: 81,
+    offsets: { pan: 0, tilt: 1, dimmer: 2, r: 3, g: 4, b: 5, w: 6 },
+    values: { dimmer: 70, r: 130, g: 90, b: 255, w: 0, pan: 135, tilt: 150 },
+  },
+  {
+    id: 'mover-3',
+    nameZh: 'Moving Head 3',
+    nameEn: 'Moving Head 3',
+    type: 'moving_head',
+    x: 62,
+    y: 44,
+    dmxStart: 101,
+    offsets: { pan: 0, tilt: 1, dimmer: 2, r: 3, g: 4, b: 5, w: 6 },
+    values: { dimmer: 70, r: 130, g: 90, b: 255, w: 0, pan: 120, tilt: 150 },
+  },
+  {
+    id: 'mover-4',
+    nameZh: 'Moving Head 4',
+    nameEn: 'Moving Head 4',
+    type: 'moving_head',
+    x: 85,
+    y: 44,
+    dmxStart: 121,
+    offsets: { pan: 0, tilt: 1, dimmer: 2, r: 3, g: 4, b: 5, w: 6 },
+    values: { dimmer: 70, r: 130, g: 90, b: 255, w: 0, pan: 110, tilt: 150 },
+  },
+];
+
 const SIM_FUNCTIONS: QlcDiscoveredFunction[] = [
   { id: 0, name: 'Worship - Blue/Purple Wash' },
   { id: 1, name: 'Sermon - Warm Pulpit Spot' },
@@ -88,6 +251,9 @@ const SIM_FUNCTIONS: QlcDiscoveredFunction[] = [
   { id: 5, name: 'Countdown / Pre-Service' },
   { id: 6, name: 'Stage Front Only' },
 ];
+
+const clamp = (n: number, min: number, max: number) =>
+  Math.max(min, Math.min(max, Math.round(n)));
 
 export function validateLightScenes(input: unknown): LightSceneConfig[] {
   if (!Array.isArray(input) || input.length === 0) {
@@ -151,27 +317,6 @@ export function validateLightScenes(input: unknown): LightSceneConfig[] {
   });
 }
 
-export async function loadLightScenes(
-  filePath: string,
-): Promise<LightSceneConfig[]> {
-  try {
-    const text = await fs.readFile(filePath, 'utf8');
-    return validateLightScenes(JSON.parse(text));
-  } catch {
-    return structuredClone(DEFAULT_LIGHT_SCENES);
-  }
-}
-
-export async function saveLightScenes(
-  filePath: string,
-  scenes: LightSceneConfig[],
-): Promise<LightSceneConfig[]> {
-  const validated = validateLightScenes(scenes);
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.writeFile(filePath, JSON.stringify(validated, null, 2) + '\n', 'utf8');
-  return validated;
-}
-
 export function findLightSceneByText(
   text: string,
   scenes: LightSceneConfig[],
@@ -191,8 +336,11 @@ export function findLightSceneByText(
 }
 
 /**
- * QLC+ WebSocket controller + Simulator.
- * Connects to QLC+ started with `-w` (default ws://<host>:9999/qlcplusWS).
+ * QLC+ WebSocket controller + 10-Fixture Stage Floor Plan Simulator.
+ * Supports:
+ *  - Saved QLC+ IP/Port (ws://<host>:<port>/qlcplusWS, start QLC+ with -w)
+ *  - High-level QLC+ Function triggering (QLC+API|setFunctionStatus|<id>|1)
+ *  - Per-fixture direct DMX control (CH|<dmxAddress>|<0..255>)
  */
 export class QlcLightingController {
   state: LightingState;
@@ -207,18 +355,57 @@ export class QlcLightingController {
       connected: true,
       host: '127.0.0.1',
       port: 9999,
-      message: 'QLC+ Simulator ready',
+      message: 'QLC+ Simulator ready (2 COLORado · 4 Washer · 4 Moving Head)',
       linkWithSound: true,
       activeSceneKey: 'worship',
       previousSceneKey: null,
       discoveredFunctions: structuredClone(SIM_FUNCTIONS),
       scenes: structuredClone(DEFAULT_LIGHT_SCENES),
+      fixtures: structuredClone(DEFAULT_FIXTURES),
     };
   }
 
   async init() {
-    this.state.scenes = await loadLightScenes(this.configPath);
+    try {
+      const raw = JSON.parse(await fs.readFile(this.configPath, 'utf8'));
+      if (Array.isArray(raw)) {
+        // Legacy v1 array of scenes
+        this.state.scenes = validateLightScenes(raw);
+      } else if (raw && typeof raw === 'object') {
+        const cfg = raw as Partial<LightingPersistedFile>;
+        if (typeof cfg.host === 'string' && cfg.host.trim()) {
+          this.state.host = cfg.host.trim();
+        }
+        if (typeof cfg.port === 'number' && cfg.port > 0) {
+          this.state.port = cfg.port;
+        }
+        if (Array.isArray(cfg.scenes) && cfg.scenes.length) {
+          this.state.scenes = validateLightScenes(cfg.scenes);
+        }
+        if (Array.isArray(cfg.fixtures) && cfg.fixtures.length) {
+          this.state.fixtures = cfg.fixtures;
+        }
+      }
+    } catch {
+      // Use defaults
+    }
     this.publish();
+  }
+
+  private async persistConfig() {
+    const payload: LightingPersistedFile = {
+      version: 2,
+      host: this.state.host,
+      port: this.state.port,
+      scenes: this.state.scenes,
+      fixtures: this.state.fixtures,
+    };
+    await fs.mkdir(path.dirname(this.configPath), { recursive: true });
+    await fs.writeFile(
+      this.configPath,
+      JSON.stringify(payload, null, 2) + '\n',
+      'utf8',
+    );
   }
 
   onChange(listener: (state: LightingState) => void): () => void {
@@ -230,6 +417,11 @@ export class QlcLightingController {
     const snap: LightingState = {
       ...this.state,
       scenes: [...this.state.scenes],
+      fixtures: this.state.fixtures.map((f) => ({
+        ...f,
+        offsets: { ...f.offsets },
+        values: { ...f.values },
+      })),
       discoveredFunctions: [...this.state.discoveredFunctions],
     };
     for (const fn of this.listeners) fn(snap);
@@ -241,10 +433,9 @@ export class QlcLightingController {
   }
 
   async updateScenes(rawScenes: unknown, persist = true) {
-    const validated = persist
-      ? await saveLightScenes(this.configPath, validateLightScenes(rawScenes))
-      : validateLightScenes(rawScenes);
+    const validated = validateLightScenes(rawScenes);
     this.state.scenes = validated;
+    if (persist) await this.persistConfig();
     this.publish();
     return validated;
   }
@@ -253,13 +444,132 @@ export class QlcLightingController {
     return this.updateScenes(structuredClone(DEFAULT_LIGHT_SCENES), persist);
   }
 
+  async resetFixtures(persist = true) {
+    this.state.fixtures = structuredClone(DEFAULT_FIXTURES);
+    if (persist) await this.persistConfig();
+    this.publish();
+    return this.state.fixtures;
+  }
+
+  /**
+   * Update live DMX values (dimmer, RGBW, pan, tilt) for one or more fixtures.
+   * Dispatches real QLC+ `CH|<addr>|<val>` frames when connected to QLC+.
+   */
+  async updateFixtureValues(
+    fixtureIds: string[],
+    patch: Partial<FixtureValues>,
+  ) {
+    const updated: LightFixtureConfig[] = [];
+    for (const id of fixtureIds) {
+      const fx = this.state.fixtures.find((f) => f.id === id);
+      if (!fx) continue;
+
+      if (typeof patch.dimmer === 'number') {
+        fx.values.dimmer = clamp(patch.dimmer, 0, 100);
+        this.sendDmxChannel(
+          fx.dmxStart,
+          fx.offsets.dimmer,
+          Math.round((fx.values.dimmer / 100) * 255),
+        );
+      }
+      if (typeof patch.r === 'number') {
+        fx.values.r = clamp(patch.r, 0, 255);
+        this.sendDmxChannel(fx.dmxStart, fx.offsets.r, fx.values.r);
+      }
+      if (typeof patch.g === 'number') {
+        fx.values.g = clamp(patch.g, 0, 255);
+        this.sendDmxChannel(fx.dmxStart, fx.offsets.g, fx.values.g);
+      }
+      if (typeof patch.b === 'number') {
+        fx.values.b = clamp(patch.b, 0, 255);
+        this.sendDmxChannel(fx.dmxStart, fx.offsets.b, fx.values.b);
+      }
+      if (typeof patch.w === 'number') {
+        fx.values.w = clamp(patch.w, 0, 255);
+        this.sendDmxChannel(fx.dmxStart, fx.offsets.w, fx.values.w);
+      }
+      if (typeof patch.pan === 'number' && fx.type === 'moving_head') {
+        fx.values.pan = clamp(patch.pan, 0, 255);
+        this.sendDmxChannel(fx.dmxStart, fx.offsets.pan, fx.values.pan);
+      }
+      if (typeof patch.tilt === 'number' && fx.type === 'moving_head') {
+        fx.values.tilt = clamp(patch.tilt, 0, 255);
+        this.sendDmxChannel(fx.dmxStart, fx.offsets.tilt, fx.values.tilt);
+      }
+      updated.push(fx);
+    }
+    this.publish();
+    return updated;
+  }
+
+  /**
+   * Update fixture floor-plan position (x, y) or DMX patch config and save to disk.
+   */
+  async updateFixtureConfig(
+    id: string,
+    patch: {
+      nameZh?: string;
+      nameEn?: string;
+      x?: number;
+      y?: number;
+      dmxStart?: number;
+      offsets?: Partial<FixtureChannelOffsets>;
+    },
+    persist = true,
+  ) {
+    const fx = this.state.fixtures.find((f) => f.id === id);
+    if (!fx) throw new Error(`Fixture "${id}" not found.`);
+
+    if (typeof patch.nameZh === 'string' && patch.nameZh.trim()) {
+      fx.nameZh = patch.nameZh.trim();
+    }
+    if (typeof patch.nameEn === 'string' && patch.nameEn.trim()) {
+      fx.nameEn = patch.nameEn.trim();
+    }
+    if (typeof patch.x === 'number') fx.x = clamp(patch.x, 4, 96);
+    if (typeof patch.y === 'number') fx.y = clamp(patch.y, 6, 94);
+    if (typeof patch.dmxStart === 'number') {
+      if (!Number.isInteger(patch.dmxStart) || patch.dmxStart < 1 || patch.dmxStart > 512) {
+        throw new Error('DMX start address must be between 1 and 512.');
+      }
+      fx.dmxStart = patch.dmxStart;
+    }
+    if (patch.offsets && typeof patch.offsets === 'object') {
+      const nextOffsets: FixtureChannelOffsets = { ...fx.offsets };
+      for (const k of ['dimmer', 'r', 'g', 'b', 'w', 'pan', 'tilt'] as const) {
+        const val = patch.offsets[k];
+        if (val === undefined || val === null || Number.isNaN(Number(val))) {
+          continue;
+        }
+        nextOffsets[k] = clamp(Number(val), 0, 32);
+      }
+      fx.offsets = nextOffsets;
+    }
+
+    if (persist) await this.persistConfig();
+    this.publish();
+    return fx;
+  }
+
+  private sendDmxChannel(
+    dmxStart: number,
+    offset: number | undefined,
+    value: number,
+  ) {
+    if (offset === undefined || this.state.mode !== 'qlc') return;
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    const absAddr = dmxStart + offset;
+    if (absAddr < 1 || absAddr > 512) return;
+    this.ws.send(`CH|${absAddr}|${clamp(value, 0, 255)}`);
+  }
+
   async connectSimulator() {
     this.closeSocket();
     this.state = {
       ...this.state,
       mode: 'simulator',
       connected: true,
-      message: 'QLC+ Simulator ready',
+      message: 'QLC+ Simulator ready (2 COLORado · 4 Washer · 4 Moving Head)',
       discoveredFunctions: structuredClone(SIM_FUNCTIONS),
     };
     this.publish();
@@ -279,6 +589,7 @@ export class QlcLightingController {
       port: cleanPort,
       message: `Connecting to QLC+ at ${url}…`,
     };
+    await this.persistConfig().catch(() => {});
     this.publish();
 
     await new Promise<void>((resolve, reject) => {
@@ -345,7 +656,6 @@ export class QlcLightingController {
   }
 
   private handleQlcMessage(raw: string) {
-    // Format: QLC+API|getFunctionsList|0|Worship|1|Sermon|...
     const parts = raw.split('|');
     if (parts[0] === 'QLC+API' && parts[1] === 'getFunctionsList') {
       const list: QlcDiscoveredFunction[] = [];
@@ -357,6 +667,40 @@ export class QlcLightingController {
       this.state.discoveredFunctions = list;
       this.state.message = `Connected to QLC+ (${list.length} functions discovered)`;
       this.publish();
+    }
+  }
+
+  private applyVisualSceneToFixtures(sceneKey: string) {
+    for (const fx of this.state.fixtures) {
+      if (sceneKey === 'worship') {
+        if (fx.type === 'colorado') {
+          fx.values = { ...fx.values, dimmer: 70, r: 255, g: 215, b: 170, w: 180 };
+        } else if (fx.type === 'washer') {
+          fx.values = { ...fx.values, dimmer: 85, r: 70, g: 90, b: 255, w: 0 };
+        } else {
+          fx.values = { ...fx.values, dimmer: 75, r: 145, g: 85, b: 255, w: 0 };
+        }
+      } else if (sceneKey === 'sermon') {
+        if (fx.type === 'colorado') {
+          fx.values = { ...fx.values, dimmer: 90, r: 255, g: 235, b: 200, w: 230 };
+        } else if (fx.type === 'washer') {
+          fx.values = { ...fx.values, dimmer: 35, r: 255, g: 180, b: 90, w: 40 };
+        } else {
+          fx.values = { ...fx.values, dimmer: 25, r: 255, g: 220, b: 160, w: 100, pan: 128, tilt: 160 };
+        }
+      } else if (sceneKey === 'prayer') {
+        if (fx.type === 'colorado') {
+          fx.values = { ...fx.values, dimmer: 30, r: 255, g: 170, b: 90, w: 40 };
+        } else if (fx.type === 'washer') {
+          fx.values = { ...fx.values, dimmer: 45, r: 160, g: 70, b: 255, w: 0 };
+        } else {
+          fx.values = { ...fx.values, dimmer: 20, r: 140, g: 60, b: 240, w: 0 };
+        }
+      } else if (sceneKey === 'house') {
+        fx.values = { ...fx.values, dimmer: 100, r: 255, g: 245, b: 225, w: 255 };
+      } else if (sceneKey === 'blackout') {
+        fx.values = { ...fx.values, dimmer: 0 };
+      }
     }
   }
 
@@ -381,6 +725,7 @@ export class QlcLightingController {
       this.ws.send(`QLC+API|setFunctionStatus|${scene.qlcFunctionId}|1`);
     }
 
+    this.applyVisualSceneToFixtures(scene.key);
     if (prevKey && prevKey !== scene.key) {
       this.state.previousSceneKey = prevKey;
     }

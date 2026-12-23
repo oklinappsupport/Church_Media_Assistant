@@ -1,8 +1,12 @@
 let lang = 'zh'; // 'zh' | 'en'
+let activeTab = 'sound'; // 'sound' | 'lighting'
 let latest = null;
 let wakeListening = false;
 let recognition = null;
 let lastRenderedMsgId = null;
+let selectedFixtureIds = new Set(['colorado-1']);
+let draggingFixtureId = null;
+let xyDragging = false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -147,6 +151,12 @@ function render(snap) {
     } · ${snap.lighting.message}`;
     $('chkLinkLight').checked = snap.lighting.linkWithSound;
     $('btnUndoLight').disabled = !snap.lighting.previousSceneKey;
+    if (document.activeElement !== $('qlcHostInput')) {
+      $('qlcHostInput').value = snap.lighting.host || '127.0.0.1';
+    }
+    if (document.activeElement !== $('qlcPortInput')) {
+      $('qlcPortInput').value = String(snap.lighting.port || 9999);
+    }
     $('lightSceneGrid').innerHTML = snap.lighting.scenes
       .map((s) => {
         const active = snap.lighting.activeSceneKey === s.key;
@@ -181,6 +191,8 @@ function render(snap) {
         `;
       })
       .join('');
+    renderFloorPlan(snap.lighting.fixtures || []);
+    renderFixtureInspector(snap.lighting.fixtures || []);
   }
 
   // Scenarios highlight
@@ -622,6 +634,196 @@ async function saveLightingEditor() {
     return;
   }
   closeLightingEditor();
+}
+
+// 2D Stage Floor Plan & Smart Fixture Inspector
+const FIXTURE_COLOR_PRESETS = [
+  { labelZh: '暖白講道', labelEn: 'Warm White', r: 255, g: 225, b: 175, w: 220 },
+  { labelZh: '自然白', labelEn: 'Daylight', r: 255, g: 248, b: 240, w: 255 },
+  { labelZh: '敬拜藍', labelEn: 'Worship Blue', r: 50, g: 100, b: 255, w: 0 },
+  { labelZh: '敬拜紫', labelEn: 'Purple', r: 165, g: 70, b: 255, w: 0 },
+  { labelZh: '禱告橘', labelEn: 'Amber', r: 255, g: 140, b: 30, w: 20 },
+  { labelZh: '青藍', labelEn: 'Cyan', r: 30, g: 220, b: 240, w: 0 },
+];
+
+function fixtureCssColor(v) {
+  const r = Math.min(255, Math.round(v.r + v.w * 0.45));
+  const g = Math.min(255, Math.round(v.g + v.w * 0.42));
+  const b = Math.min(255, Math.round(v.b + v.w * 0.35));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function renderFloorPlan(fixtures) {
+  const wrap = $('floorPlanFixtures');
+  if (!wrap) return;
+  wrap.innerHTML = fixtures
+    .map((fx) => {
+      const selected = selectedFixtureIds.has(fx.id);
+      const color = fixtureCssColor(fx.values);
+      const glow = Math.round((fx.values.dimmer / 100) * 28);
+      const opacity = 0.22 + (fx.values.dimmer / 100) * 0.78;
+      const icon =
+        fx.type === 'colorado' ? '🔆' : fx.type === 'washer' ? '🎨' : '🔦';
+      const label = lang === 'zh' ? fx.nameZh : fx.nameEn;
+
+      // Moving head beam indicator based on Pan (0..255 -> -75..+75 deg) & Tilt
+      let beamHtml = '';
+      if (fx.type === 'moving_head' && fx.values.dimmer > 0) {
+        const angle = ((fx.values.pan - 128) / 128) * 75;
+        const len = 24 + (fx.values.tilt / 255) * 32;
+        beamHtml = `<div class="fx-beam" style="background:${color};height:${len.toFixed(0)}px;transform:rotate(${angle.toFixed(1)}deg)"></div>`;
+      }
+
+      return `
+        <div class="fx-node type-${fx.type} ${selected ? 'selected' : ''}"
+             data-fx-id="${escapeHtml(fx.id)}"
+             style="left:${fx.x}%;top:${fx.y}%">
+          <div class="fx-disc" style="background:${color};opacity:${opacity.toFixed(2)};box-shadow:0 0 ${glow}px ${color}">
+            ${beamHtml}
+            <span>${icon}</span>
+          </div>
+          <div class="fx-label">${escapeHtml(label)} · ${fx.values.dimmer}%</div>
+          <div class="fx-dmx">DMX ${fx.dmxStart}</div>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function renderFixtureInspector(fixtures) {
+  const body = $('inspectorBody');
+  if (!body) return;
+  // Do not clobber active text inputs while typing DMX address
+  if (body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && document.activeElement.type !== 'range') {
+    return;
+  }
+  const selected = fixtures.filter((f) => selectedFixtureIds.has(f.id));
+  $('inspectorCount').textContent =
+    lang === 'zh' ? `已選 ${selected.length} 燈` : `${selected.length} selected`;
+
+  if (!selected.length) {
+    body.innerHTML = `<div class="empty-state">${
+      lang === 'zh'
+        ? '請在左側平面圖點選任一顆燈（或上方群組按鈕）來控制亮度、顏色與搖頭方向。'
+        : 'Click any fixture on the floor plan (or a group button) to control it.'
+    }</div>`;
+    return;
+  }
+
+  const first = selected[0];
+  const hasMover = selected.some((f) => f.type === 'moving_head');
+  const titleText =
+    selected.length === 1
+      ? `${lang === 'zh' ? first.nameZh : first.nameEn} (DMX ${first.dmxStart})`
+      : lang === 'zh'
+        ? `批次控制 ${selected.length} 顆燈`
+        : `Controlling ${selected.length} Fixtures`;
+  $('inspectorTitle').textContent = titleText;
+
+  const colorChips = FIXTURE_COLOR_PRESETS.map(
+    (c, i) =>
+      `<button type="button" class="chip" data-fx-color="${i}">${escapeHtml(
+        lang === 'zh' ? c.labelZh : c.labelEn,
+      )}</button>`,
+  ).join('');
+
+  const xyHtml = hasMover
+    ? `
+      <div class="insp-section">
+        <div class="insp-head">
+          <span>🔦 ${lang === 'zh' ? 'Moving Head 搖頭定位 (Pan / Tilt)' : 'Moving Head XY Pad (Pan / Tilt)'}</span>
+          <span class="subtitle">Pan ${first.values.pan} · Tilt ${first.values.tilt}</span>
+        </div>
+        <div class="xy-pad-wrap">
+          <div id="moverXyPad" class="xy-pad">
+            <div class="xy-dot" style="left:${((first.values.pan / 255) * 100).toFixed(1)}%;top:${((first.values.tilt / 255) * 100).toFixed(1)}%"></div>
+          </div>
+          <div class="xy-presets">
+            <button type="button" class="btn btn-sm" data-xy-preset="128,175">🎤 ${lang === 'zh' ? '照講台 (Pulpit)' : 'Aim Pulpit'}</button>
+            <button type="button" class="btn btn-sm" data-xy-preset="128,128">🎯 ${lang === 'zh' ? '居中正照' : 'Center'}</button>
+            <button type="button" class="btn btn-sm" data-xy-preset="85,140">↙️ ${lang === 'zh' ? '偏左舞台' : 'Stage Left'}</button>
+            <button type="button" class="btn btn-sm" data-xy-preset="170,140">↘️ ${lang === 'zh' ? '偏右舞台' : 'Stage Right'}</button>
+            <button type="button" class="btn btn-sm" data-xy-preset="128,45">✨ ${lang === 'zh' ? '向上打背景' : 'Back Wall'}</button>
+          </div>
+        </div>
+      </div>
+    `
+    : '';
+
+  const dmxSetupHtml =
+    selected.length === 1
+      ? `
+        <details class="ed-advanced">
+          <summary>⚙️ ${lang === 'zh' ? 'DMX 位址與通道偏移設定（連 QLC+ 時使用）' : 'DMX Start Address & Channel Offsets'}</summary>
+          <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+            <div class="dmx-grid">
+              <label><span>DMX Start</span><input id="dmxStartInp" type="number" min="1" max="512" value="${first.dmxStart}" /></label>
+              <label><span>Dimmer +</span><input id="dmxOffDim" type="number" min="0" max="32" value="${first.offsets.dimmer ?? ''}" /></label>
+              <label><span>R +</span><input id="dmxOffR" type="number" min="0" max="32" value="${first.offsets.r ?? ''}" /></label>
+              <label><span>G +</span><input id="dmxOffG" type="number" min="0" max="32" value="${first.offsets.g ?? ''}" /></label>
+              <label><span>B +</span><input id="dmxOffB" type="number" min="0" max="32" value="${first.offsets.b ?? ''}" /></label>
+              <label><span>W +</span><input id="dmxOffW" type="number" min="0" max="32" value="${first.offsets.w ?? ''}" /></label>
+              ${
+                first.type === 'moving_head'
+                  ? `<label><span>Pan +</span><input id="dmxOffPan" type="number" min="0" max="32" value="${first.offsets.pan ?? ''}" /></label>
+                     <label><span>Tilt +</span><input id="dmxOffTilt" type="number" min="0" max="32" value="${first.offsets.tilt ?? ''}" /></label>`
+                  : ''
+              }
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnSaveFixtureDmx">${
+              lang === 'zh' ? '儲存此燈 DMX 設定' : 'Save DMX Patch'
+            }</button>
+          </div>
+        </details>
+      `
+      : '';
+
+  body.innerHTML = `
+    <div class="insp-section">
+      <div class="insp-head">
+        <span>☀️ ${lang === 'zh' ? '亮度 (Dimmer)' : 'Dimmer'}</span>
+        <span>${first.values.dimmer}%</span>
+      </div>
+      <div class="slider-row">
+        <span>0–100%</span>
+        <input type="range" min="0" max="100" value="${first.values.dimmer}" data-fx-slider="dimmer" />
+      </div>
+      <div class="quick-chips">
+        <button type="button" class="chip" data-fx-dim="0">🌑 0% (關)</button>
+        <button type="button" class="chip" data-fx-dim="30">30%</button>
+        <button type="button" class="chip" data-fx-dim="65">65%</button>
+        <button type="button" class="chip" data-fx-dim="100">☀️ 100%</button>
+      </div>
+    </div>
+
+    <div class="insp-section">
+      <div class="insp-head">
+        <span>🎨 ${lang === 'zh' ? '顏色與色溫 (RGBW)' : 'Color & RGBW'}</span>
+      </div>
+      <div class="quick-chips">${colorChips}</div>
+      <div class="slider-row"><span>Red</span><input type="range" min="0" max="255" value="${first.values.r}" data-fx-slider="r" /><span>${first.values.r}</span></div>
+      <div class="slider-row"><span>Green</span><input type="range" min="0" max="255" value="${first.values.g}" data-fx-slider="g" /><span>${first.values.g}</span></div>
+      <div class="slider-row"><span>Blue</span><input type="range" min="0" max="255" value="${first.values.b}" data-fx-slider="b" /><span>${first.values.b}</span></div>
+      <div class="slider-row"><span>White</span><input type="range" min="0" max="255" value="${first.values.w}" data-fx-slider="w" /><span>${first.values.w}</span></div>
+    </div>
+
+    ${xyHtml}
+    ${dmxSetupHtml}
+  `;
+}
+
+function sendSelectedFixtureValues(values) {
+  const ids = [...selectedFixtureIds];
+  if (!ids.length) return;
+  void postJson('/api/lighting/fixtures/values', { ids, values });
+}
+
+function switchTab(tab) {
+  activeTab = tab;
+  $('tabBtnSound').classList.toggle('active', tab === 'sound');
+  $('tabBtnLighting').classList.toggle('active', tab === 'lighting');
+  $('tabPanelSound').hidden = tab !== 'sound';
+  $('tabPanelLighting').hidden = tab !== 'lighting';
 }
 
 // Web Speech API (Chrome / Edge / Safari)
@@ -1083,6 +1285,152 @@ $('lightEditorList').addEventListener('input', (e) => {
       .filter(Boolean);
   } else {
     item[field] = inp.value;
+  }
+});
+
+// Hub Tabs
+$('tabBtnSound').addEventListener('click', () => switchTab('sound'));
+$('tabBtnLighting').addEventListener('click', () => switchTab('lighting'));
+$('btnJumpLightingTab').addEventListener('click', () => switchTab('lighting'));
+
+// Floor Plan Group Selection
+document.querySelectorAll('button[data-select-group]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const grp = btn.dataset.selectGroup;
+    const fixtures = latest?.lighting?.fixtures || [];
+    if (grp === 'none') {
+      selectedFixtureIds.clear();
+    } else if (grp === 'all') {
+      selectedFixtureIds = new Set(fixtures.map((f) => f.id));
+    } else {
+      selectedFixtureIds = new Set(
+        fixtures.filter((f) => f.type === grp).map((f) => f.id),
+      );
+    }
+    renderFloorPlan(fixtures);
+    renderFixtureInspector(fixtures);
+  });
+});
+
+$('btnResetFixtures').addEventListener('click', async () => {
+  await postJson('/api/lighting/fixtures/reset');
+});
+
+// Floor Plan click-to-select & drag-to-reposition
+$('stageFloorPlan').addEventListener('pointerdown', (e) => {
+  const node = e.target.closest('.fx-node');
+  if (!node) return;
+  const fxId = node.dataset.fxId;
+  if ($('chkDragLayout').checked) {
+    draggingFixtureId = fxId;
+    node.classList.add('dragging');
+    return;
+  }
+  if (e.shiftKey || e.ctrlKey || e.metaKey) {
+    if (selectedFixtureIds.has(fxId)) selectedFixtureIds.delete(fxId);
+    else selectedFixtureIds.add(fxId);
+  } else {
+    selectedFixtureIds = new Set([fxId]);
+  }
+  const fixtures = latest?.lighting?.fixtures || [];
+  renderFloorPlan(fixtures);
+  renderFixtureInspector(fixtures);
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (draggingFixtureId) {
+    const rect = $('stageFloorPlan').getBoundingClientRect();
+    const x = Math.max(4, Math.min(96, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(6, Math.min(94, ((e.clientY - rect.top) / rect.height) * 100));
+    const node = $('floorPlanFixtures').querySelector(`[data-fx-id="${draggingFixtureId}"]`);
+    if (node) {
+      node.style.left = `${x.toFixed(1)}%`;
+      node.style.top = `${y.toFixed(1)}%`;
+    }
+    return;
+  }
+  if (xyDragging) {
+    const pad = $('moverXyPad');
+    if (!pad) return;
+    const rect = pad.getBoundingClientRect();
+    const pan = Math.max(0, Math.min(255, Math.round(((e.clientX - rect.left) / rect.width) * 255)));
+    const tilt = Math.max(0, Math.min(255, Math.round(((e.clientY - rect.top) / rect.height) * 255)));
+    sendSelectedFixtureValues({ pan, tilt });
+  }
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (draggingFixtureId) {
+    const rect = $('stageFloorPlan').getBoundingClientRect();
+    const x = Math.max(4, Math.min(96, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+    const y = Math.max(6, Math.min(94, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+    const id = draggingFixtureId;
+    draggingFixtureId = null;
+    void apiRequest('/api/lighting/fixtures/config', 'PUT', { id, patch: { x, y } });
+  }
+  xyDragging = false;
+});
+
+// Fixture Inspector interactions
+$('inspectorBody').addEventListener('input', (e) => {
+  const slider = e.target.closest('input[data-fx-slider]');
+  if (!slider) return;
+  const key = slider.dataset.fxSlider;
+  sendSelectedFixtureValues({ [key]: Number(slider.value) });
+});
+
+$('inspectorBody').addEventListener('pointerdown', (e) => {
+  const pad = e.target.closest('#moverXyPad');
+  if (!pad) return;
+  xyDragging = true;
+  const rect = pad.getBoundingClientRect();
+  const pan = Math.max(0, Math.min(255, Math.round(((e.clientX - rect.left) / rect.width) * 255)));
+  const tilt = Math.max(0, Math.min(255, Math.round(((e.clientY - rect.top) / rect.height) * 255)));
+  sendSelectedFixtureValues({ pan, tilt });
+});
+
+$('inspectorBody').addEventListener('click', async (e) => {
+  const dimBtn = e.target.closest('button[data-fx-dim]');
+  if (dimBtn) {
+    sendSelectedFixtureValues({ dimmer: Number(dimBtn.dataset.fxDim) });
+    return;
+  }
+  const colorBtn = e.target.closest('button[data-fx-color]');
+  if (colorBtn) {
+    const p = FIXTURE_COLOR_PRESETS[Number(colorBtn.dataset.fxColor)];
+    if (p) sendSelectedFixtureValues({ r: p.r, g: p.g, b: p.b, w: p.w });
+    return;
+  }
+  const xyBtn = e.target.closest('button[data-xy-preset]');
+  if (xyBtn) {
+    const [pan, tilt] = xyBtn.dataset.xyPreset.split(',').map(Number);
+    sendSelectedFixtureValues({ pan, tilt });
+    return;
+  }
+  if (e.target.closest('#btnSaveFixtureDmx')) {
+    const id = [...selectedFixtureIds][0];
+    if (!id) return;
+    const numOrUndef = (elId) => {
+      const el = $(elId);
+      if (!el || el.value === '') return undefined;
+      return Number(el.value);
+    };
+    const res = await apiRequest('/api/lighting/fixtures/config', 'PUT', {
+      id,
+      patch: {
+        dmxStart: Number($('dmxStartInp').value),
+        offsets: {
+          dimmer: numOrUndef('dmxOffDim'),
+          r: numOrUndef('dmxOffR'),
+          g: numOrUndef('dmxOffG'),
+          b: numOrUndef('dmxOffB'),
+          w: numOrUndef('dmxOffW'),
+          pan: numOrUndef('dmxOffPan'),
+          tilt: numOrUndef('dmxOffTilt'),
+        },
+      },
+    });
+    if (!res.ok) alert(res.error || 'Failed to save DMX patch');
   }
 });
 

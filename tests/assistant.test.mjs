@@ -168,6 +168,21 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
   assert.equal(engine.simulator.board.ch2.muted, true);
   assert.equal(engine.lighting.state.activeSceneKey, 'sermon');
 
+  // 10-fixture Floor Plan controls (2 COLORado + 4 Washer + 4 Moving Head)
+  assert.equal(engine.lighting.state.fixtures.length, 10);
+  await engine.lighting.updateFixtureValues(['mover-1', 'mover-2'], {
+    dimmer: 85,
+    pan: 160,
+    tilt: 170,
+  });
+  const m1 = engine.lighting.state.fixtures.find((f) => f.id === 'mover-1');
+  assert.equal(m1.values.dimmer, 85);
+  assert.equal(m1.values.pan, 160);
+  await engine.lighting.updateFixtureConfig('colorado-1', { x: 22, y: 80, dmxStart: 15 });
+  const c1 = engine.lighting.state.fixtures.find((f) => f.id === 'colorado-1');
+  assert.equal(c1.dmxStart, 15);
+  assert.equal(c1.x, 22);
+
   // Update channel patch & test custom alias voice command on ch5
   await engine.updateChannelMap([
     {
