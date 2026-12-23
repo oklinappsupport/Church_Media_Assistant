@@ -141,6 +141,14 @@ export async function startServer(port = PORT, host = HOST) {
         return sendJson(res, 200, { ok: true, snapshot: engine.getSnapshot() });
       }
 
+      if (req.method === 'POST' && url.pathname === '/api/diagnostics/export') {
+        const body = await readJson(req);
+        const exported = await engine.exportDiagnosticReport(
+          typeof body.note === 'string' ? body.note : '',
+        );
+        return sendJson(res, 200, { ok: true, ...exported });
+      }
+
       // Static files from public/
       const reqPath = url.pathname === '/' ? '/index.html' : url.pathname;
       const safePath = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');

@@ -9,6 +9,7 @@ A Mac-based assistant that helps run a Sunday worship service while a human supe
 The supervisor watches and uses **Go / Hold / Back**, voice talkback + question hub (**「音控執事」**), and background balance suggestions from a browser on the Mac mini or a phone/iPad on church Wi-Fi.
 
 - Design and build order: [docs/SERVICE_AUTOPILOT_PLAN.md](docs/SERVICE_AUTOPILOT_PLAN.md)
+- Church test checklist & log push-back guide: [docs/CHURCH_TEST_GUIDE.md](docs/CHURCH_TEST_GUIDE.md)
 - Safety rules & notes: [CLAUDE.md](CLAUDE.md)
 
 **Status:** Qu-24 protocol ported + **「音控執事」** local web app (byte-level Qu-24 simulator, real Qu-24 TCP `51325`, editable Channel Patch & Alias Editor, unified Voice Talkback + Question Hub, safety guard, and background balance monitor).
@@ -76,6 +77,15 @@ Click **⚙️ 頻道設定 (Channels)** in the top bar to assign your church's 
    - Toggle mute once from the UI or say **「音控執事，打開牧師麥克風」** and confirm the physical Qu-24 mute LED changes **and** the UI logs readback confirmation.
    - Click **還原 (Undo)** (or say **「音控執事，還原」**) and confirm the channel returns to its previous state.
 6. **Verify safety blocks:** try saying or typing **「音控執事，把牧師的 Gain 調高」** or **「全部靜音」** — confirm it is blocked and never touches the desk.
+7. **Save & push diagnostic report back to GitHub:**
+   - Click **📥 儲存測試報告 (Save Report)** in the UI (saves a scrubbed report to `logs/reports/report-*.json`).
+   - Once back online, push it back for analysis:
+     ```bash
+     git add logs/reports/
+     git commit -m "Add church Qu-24 test report"
+     git push origin main
+     ```
+   - See [docs/CHURCH_TEST_GUIDE.md](docs/CHURCH_TEST_GUIDE.md) for the full step-by-step checklist.
 
 ---
 

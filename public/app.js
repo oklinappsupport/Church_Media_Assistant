@@ -226,6 +226,12 @@ function render(snap) {
     .join('');
 
   // Activity log
+  if (snap.diagnostics) {
+    $('diagStatusText').textContent =
+      lang === 'zh'
+        ? `自動記錄中：${snap.diagnostics.sessionFile}（${snap.diagnostics.eventCount} 筆事件）`
+        : `Logging: ${snap.diagnostics.sessionFile} (${snap.diagnostics.eventCount} events)`;
+  }
   $('activityList').innerHTML = snap.activity
     .map((item) => {
       const time = new Date(item.at).toLocaleTimeString([], {
@@ -776,6 +782,26 @@ $('btnConnectSim').addEventListener('click', async () => {
 $('btnEnableLive').addEventListener('click', async () => {
   const res = await postJson('/api/live/enable');
   if (!res.ok) alert(res.error || 'Cannot enable live control yet');
+});
+
+$('btnExportLog').addEventListener('click', async () => {
+  const note = window.prompt(
+    lang === 'zh'
+      ? '輸入本次教會測試備註（可留白，例如：MacBook 連 Qu-24 CH1 靜音測試成功）：'
+      : 'Optional test note (e.g. MacBook Qu-24 CH1 mute test):',
+    '',
+  );
+  if (note === null) return;
+  const res = await postJson('/api/diagnostics/export', { note });
+  if (!res.ok) {
+    alert(res.error || 'Export failed');
+    return;
+  }
+  alert(
+    lang === 'zh'
+      ? `已儲存診斷報告到：\n${res.relativePath}\n\n在 MacBook 終端機執行 git add logs/reports/ && git commit && git push 即可回傳分析！`
+      : `Saved diagnostic report to:\n${res.relativePath}\n\nRun git add logs/reports/ && git commit && git push to send it back for analysis.`,
+  );
 });
 
 // Live SSE stream

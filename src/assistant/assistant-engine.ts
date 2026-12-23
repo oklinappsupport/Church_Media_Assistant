@@ -18,6 +18,7 @@ import {
   parseVoiceCommand,
 } from './voice-intent.ts';
 import { answerBoothQuestion } from './question-hub.ts';
+import { SessionLogger } from './session-logger.ts';
 import {
   BackgroundBalanceMonitor,
   type MonitorAlert,
@@ -35,6 +36,7 @@ const DEFAULT_CHANNEL_MAP_PATH = path.resolve(
   __dirname,
   '../../data/channel-map.json',
 );
+const DEFAULT_LOGS_DIR = path.resolve(__dirname, '../../logs');
 
 export type ActivityItem = {
   id: string;
@@ -86,6 +88,10 @@ export type AssistantSnapshot = {
   alerts: MonitorAlert[];
   messages: ChatMessage[];
   activity: ActivityItem[];
+  diagnostics: {
+    sessionFile: string;
+    eventCount: number;
+  };
 };
 
 export class AssistantEngine {
@@ -93,7 +99,9 @@ export class AssistantEngine {
   readonly tcp = new QuTcpTransport();
   readonly session: QuSession;
   readonly monitor: BackgroundBalanceMonitor;
+  readonly logger: SessionLogger;
   private channelMapPath: string;
+  private lastMeterLogAt = 0;
   channelMap: ChannelTarget[] = structuredClone(DEFAULT_CHANNEL_MAP);
 
   private hold = false;
@@ -115,16 +123,50 @@ export class AssistantEngine {
   private listeners = new Set<(snapshot: AssistantSnapshot) => void>();
   private broadcastTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(options?: { channelMapPath?: string }) {
+  constructor(options?: {
+    channelMapPath?: string;
+    logsDir?: string;
+    persistLogs?: boolean;
+  }) {
     this.channelMapPath = options?.channelMapPath ?? DEFAULT_CHANNEL_MAP_PATH;
+    this.logger = new SessionLogger(options?.logsDir ?? DEFAULT_LOGS_DIR, {
+      persist: options?.persistLogs ?? true,
+    });
     this.session = new QuSession(this.simulator);
     this.monitor = new BackgroundBalanceMonitor(this.channelMap);
 
+    this.logger.record('system', 'session.created', {
+      wakeWord: this.wakeWord,
+      node: process.version,
+      platform: process.platform,
+    });
+
     this.session.onChange(() => this.scheduleBroadcast());
     this.session.onMeters((frame) => {
+      if (frame.at - this.lastMeterLogAt >= 5000) {
+        this.lastMeterLogAt = frame.at;
+        const tracked: Record<string, number> = {};
+        for (const ch of this.channelMap) {
+          for (const id of ch.ids) {
+            if (typeof frame.inputs[id] === 'number') {
+              tracked[id] = Number(frame.inputs[id].toFixed(1));
+            }
+          }
+        }
+        this.logger.record('qu', 'meters.sample', {
+          peak: Number(frame.peak.toFixed(1)),
+          channels: tracked,
+        });
+      }
       if (this.hold) return;
       const raised = this.monitor.ingest(frame, this.session.state.observed);
       for (const alert of raised) {
+        this.logger.record('monitor', 'alert.raised', {
+          id: alert.id,
+          kind: alert.kind,
+          severity: alert.severity,
+          titleEn: alert.titleEn,
+        }, alert.severity === 'urgent' ? 'warn' : 'info');
         this.addActivity('monitor', 'info', alert.titleEn, alert.titleZh);
       }
     });
@@ -173,6 +215,22 @@ export class AssistantEngine {
       textZh,
     });
     if (this.activity.length > 50) this.activity.length = 50;
+    const category =
+      status === 'blocked'
+        ? 'safety'
+        : source === 'voice'
+          ? 'voice'
+          : source === 'monitor'
+            ? 'monitor'
+            : source === 'ui'
+              ? 'ui'
+              : 'system';
+    this.logger.record(
+      category,
+      `activity.${status}`,
+      { source, textEn, textZh },
+      status === 'error' ? 'error' : status === 'blocked' ? 'warn' : 'info',
+    );
     this.scheduleBroadcast();
   }
 
@@ -219,7 +277,23 @@ export class AssistantEngine {
       alerts: this.monitor.getAlerts(),
       messages: this.messages.slice(-25),
       activity: this.activity.slice(0, 20),
+      diagnostics: this.logger.getSummary(),
     };
+  }
+
+  async exportDiagnosticReport(note = '') {
+    const exported = await this.logger.exportReport({
+      note,
+      snapshot: this.getSnapshot(),
+      quLogs: this.session.getLogs(),
+    });
+    this.addActivity(
+      'system',
+      'ok',
+      `Saved diagnostic report: ${exported.relativePath}`,
+      `已儲存診斷報告：${exported.relativePath}`,
+    );
+    return exported;
   }
 
   async updateChannelMap(rawChannels: unknown, persist = true) {

@@ -3,7 +3,9 @@ node_modules/
 .venv/
 __pycache__/
 *.log
-logs/
+logs/*
+!logs/reports/
+!logs/reports/*.json
 # Speech-recognition model files are large; download them, don't commit them
 models/
 # Service recordings and decks can contain private church content

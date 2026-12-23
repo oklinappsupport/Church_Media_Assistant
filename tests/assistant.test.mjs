@@ -120,7 +120,11 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
 // 5. End-to-end AssistantEngine: wake-word, custom channel map, Q&A hub, readback, Undo
 {
   const tmpMap = path.join(os.tmpdir(), `cma-channels-${Date.now()}.json`);
-  const engine = new AssistantEngine({ channelMapPath: tmpMap });
+  const tmpLogs = path.join(os.tmpdir(), `cma-logs-${Date.now()}`);
+  const engine = new AssistantEngine({
+    channelMapPath: tmpMap,
+    logsDir: tmpLogs,
+  });
   await engine.initSimulator();
   assert.equal(engine.getSnapshot().wakeWord, '音控執事');
   assert.equal(engine.simulator.board.ch1.muted, true);
@@ -164,6 +168,12 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
   const undone = await engine.handleVoiceTranscript('音控執事，還原', true);
   assert.equal(undone.ok, true);
   assert.equal(engine.simulator.board.ch5.muted, true);
+
+  // Diagnostic session logger & report export (scrubbed)
+  const exported = await engine.exportDiagnosticReport('Test note with sk-ant-secret123');
+  assert.match(exported.relativePath, /^logs\/reports\/report-.*\.json$/);
+  assert.ok(!String(exported.report.note).includes('sk-ant-secret123'));
+  assert.ok(Array.isArray(exported.report.events) && exported.report.events.length > 0);
 
   await engine.session.disconnect();
 }
