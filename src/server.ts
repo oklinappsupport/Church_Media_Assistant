@@ -149,6 +149,55 @@ export async function startServer(port = PORT, host = HOST) {
         return sendJson(res, 200, { ok: true, ...exported });
       }
 
+      if (req.method === 'POST' && url.pathname === '/api/lighting/scene') {
+        const body = await readJson(req);
+        const resObj = await engine.executeAction(
+          {
+            type: 'light_scene',
+            sceneKey: String(body.sceneKey || ''),
+            labelEn: String(body.sceneKey || ''),
+            labelZh: String(body.sceneKey || ''),
+          },
+          'ui',
+        );
+        return sendJson(res, 200, resObj);
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/lighting/undo') {
+        const resObj = await engine.executeAction({ type: 'light_undo' }, 'ui');
+        return sendJson(res, 200, resObj);
+      }
+
+      if (req.method === 'PUT' && url.pathname === '/api/lighting/config') {
+        const body = await readJson(req);
+        const scenes = await engine.lighting.updateScenes(body.scenes);
+        return sendJson(res, 200, { ok: true, scenes });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/lighting/reset') {
+        const scenes = await engine.lighting.resetScenes();
+        return sendJson(res, 200, { ok: true, scenes });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/lighting/link') {
+        const body = await readJson(req);
+        engine.lighting.setLinkWithSound(Boolean(body.enabled));
+        return sendJson(res, 200, { ok: true, snapshot: engine.getSnapshot() });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/lighting/connect') {
+        const body = await readJson(req);
+        if (body.mode === 'qlc') {
+          await engine.lighting.connectQlc(
+            String(body.host || '127.0.0.1'),
+            Number(body.port || 9999),
+          );
+        } else {
+          await engine.lighting.connectSimulator();
+        }
+        return sendJson(res, 200, { ok: true, snapshot: engine.getSnapshot() });
+      }
+
       // Static files from public/
       const reqPath = url.pathname === '/' ? '/index.html' : url.pathname;
       const safePath = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');

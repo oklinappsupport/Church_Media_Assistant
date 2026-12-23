@@ -140,6 +140,49 @@ function render(snap) {
   peakEl.textContent = `Peak: ${snap.qu.peak.toFixed(1)} dB`;
   peakEl.classList.toggle('hot', snap.qu.peak >= -3);
 
+  // QLC+ Lighting Hub
+  if (snap.lighting) {
+    $('lightingStatusMsg').textContent = `${
+      snap.lighting.mode === 'simulator' ? 'Simulator' : 'QLC+ WS'
+    } · ${snap.lighting.message}`;
+    $('chkLinkLight').checked = snap.lighting.linkWithSound;
+    $('btnUndoLight').disabled = !snap.lighting.previousSceneKey;
+    $('lightSceneGrid').innerHTML = snap.lighting.scenes
+      .map((s) => {
+        const active = snap.lighting.activeSceneKey === s.key;
+        const label = lang === 'zh' ? s.labelZh : s.labelEn;
+        const fnObj = snap.lighting.discoveredFunctions.find(
+          (f) => f.id === s.qlcFunctionId,
+        );
+        const fnLabel = fnObj
+          ? `#${fnObj.id} ${fnObj.name}`
+          : `QLC+ Function #${s.qlcFunctionId}`;
+        const linkBadge =
+          s.linkedCue !== 'none'
+            ? `<span class="light-link-badge">🔗 ${
+                s.linkedCue === 'worship'
+                  ? lang === 'zh'
+                    ? '敬拜連動'
+                    : 'Worship Cue'
+                  : lang === 'zh'
+                    ? '講道連動'
+                    : 'Sermon Cue'
+              }</span>`
+            : '';
+        return `
+          <button type="button" class="light-btn ${active ? 'active' : ''}" data-light-scene="${escapeHtml(s.key)}">
+            <div class="light-btn-head">
+              <span class="light-swatch" style="background:${escapeHtml(s.color)}"></span>
+              <span>${escapeHtml(label)}</span>
+            </div>
+            <div class="light-meta">${escapeHtml(fnLabel)}</div>
+            ${linkBadge}
+          </button>
+        `;
+      })
+      .join('');
+  }
+
   // Scenarios highlight
   for (const btn of $('scenarioButtons').querySelectorAll('button')) {
     btn.classList.toggle('active', btn.dataset.scenario === snap.scenario);
@@ -465,6 +508,120 @@ async function saveChannelEditor() {
     return;
   }
   closeChannelEditor();
+}
+
+// Click-to-configure QLC+ Lighting Setup Modal
+const LIGHT_COLORS = ['#6366f1', '#f59e0b', '#8b5cf6', '#fde68a', '#10b981', '#ef4444', '#38bdf8', '#334155'];
+const LIGHT_PRESETS = [
+  { icon: '🎵', labelZh: '敬拜燈光', labelEn: 'Worship Lights', color: '#6366f1', linkedCue: 'worship', aliases: ['敬拜燈', '敬拜燈光', 'worship lights'] },
+  { icon: '🎤', labelZh: '講道燈光', labelEn: 'Sermon Lights', color: '#f59e0b', linkedCue: 'sermon', aliases: ['講道燈', '講道燈光', 'sermon lights'] },
+  { icon: '🙏', labelZh: '禱告燈光', labelEn: 'Prayer Lights', color: '#8b5cf6', linkedCue: 'none', aliases: ['禱告燈', '禱告燈光', 'prayer lights'] },
+  { icon: '☀️', labelZh: '會堂全亮', labelEn: 'House Lights', color: '#fde68a', linkedCue: 'none', aliases: ['會堂全亮', '全亮', '開燈', 'house lights'] },
+  { icon: '🌑', labelZh: '暗場', labelEn: 'Blackout', color: '#334155', linkedCue: 'none', aliases: ['暗場', '關燈', 'blackout'] },
+  { icon: '⏱️', labelZh: '會前倒數燈', labelEn: 'Pre-Service', color: '#38bdf8', linkedCue: 'none', aliases: ['倒數燈', '會前燈', 'countdown'] },
+];
+
+let lightDraft = [];
+
+function renderLightEditor() {
+  $('lightPresetButtons').innerHTML = LIGHT_PRESETS.map(
+    (p, i) =>
+      `<button type="button" class="chip" data-add-light-preset="${i}">${p.icon} ${escapeHtml(
+        lang === 'zh' ? p.labelZh : p.labelEn,
+      )}</button>`,
+  ).join('');
+
+  const discovered = latest?.lighting?.discoveredFunctions || [];
+  const listEl = $('lightEditorList');
+  if (!lightDraft.length) {
+    listEl.innerHTML = `<div class="empty-state">${
+      lang === 'zh' ? '尚未設定燈光場景，請點上方一鍵新增。' : 'No lighting scenes yet.'
+    }</div>`;
+    return;
+  }
+
+  listEl.innerHTML = lightDraft
+    .map((s, idx) => {
+      const fnOptions = (
+        discovered.length
+          ? discovered
+          : Array.from({ length: 12 }, (_, id) => ({ id, name: `Function ${id}` }))
+      )
+        .map(
+          (fn) =>
+            `<option value="${fn.id}" ${fn.id === s.qlcFunctionId ? 'selected' : ''}>#${fn.id} — ${escapeHtml(fn.name)}</option>`,
+        )
+        .join('');
+
+      const swatches = LIGHT_COLORS.map(
+        (c) =>
+          `<button type="button" class="swatch-pick ${s.color === c ? 'active' : ''}" style="background:${c}" data-light-color="${idx}:${c}"></button>`,
+      ).join('');
+
+      return `
+        <div class="ed-card">
+          <div class="ed-card-top">
+            <div class="ed-card-left">
+              <strong>${escapeHtml(lang === 'zh' ? s.labelZh : s.labelEn)}</strong>
+              <select data-light-fn="${idx}">${fnOptions}</select>
+              <div class="ed-group-seg">
+                <button type="button" class="${s.linkedCue === 'none' ? 'active' : ''}" data-light-cue="${idx}:none">${lang === 'zh' ? '不連動' : 'No Link'}</button>
+                <button type="button" class="${s.linkedCue === 'worship' ? 'active' : ''}" data-light-cue="${idx}:worship">🎵 ${lang === 'zh' ? '敬拜連動' : 'Worship'}</button>
+                <button type="button" class="${s.linkedCue === 'sermon' ? 'active' : ''}" data-light-cue="${idx}:sermon">🎤 ${lang === 'zh' ? '講道連動' : 'Sermon'}</button>
+              </div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-del-light="${idx}">🗑️</button>
+          </div>
+          <div class="ed-assigned-row">
+            <span class="preset-label">${lang === 'zh' ? '燈光色標：' : 'Color:'}</span>
+            <div class="swatch-row">${swatches}</div>
+          </div>
+          <details class="ed-advanced">
+            <summary>${lang === 'zh' ? '進階：自訂場景名稱 / 語音別名' : 'Advanced: Custom Name & Aliases'}</summary>
+            <div class="ed-advanced-fields">
+              <label>
+                <span>${lang === 'zh' ? '中文名稱' : 'Chinese Name'}</span>
+                <input type="text" data-light-field="${idx}:labelZh" value="${escapeHtml(s.labelZh)}" />
+              </label>
+              <label>
+                <span>${lang === 'zh' ? '英文名稱' : 'English Name'}</span>
+                <input type="text" data-light-field="${idx}:labelEn" value="${escapeHtml(s.labelEn)}" />
+              </label>
+              <label>
+                <span>${lang === 'zh' ? '語音別名' : 'Voice Aliases'}</span>
+                <input type="text" data-light-field="${idx}:aliases" value="${escapeHtml(s.aliases.join(', '))}" />
+              </label>
+            </div>
+          </details>
+        </div>
+      `;
+    })
+    .join('');
+}
+
+function openLightingEditor() {
+  $('lightEditorError').hidden = true;
+  lightDraft = (latest?.lighting?.scenes || []).map((s) => ({
+    ...s,
+    aliases: [...(s.aliases || [])],
+  }));
+  renderLightEditor();
+  $('lightingModal').hidden = false;
+}
+
+function closeLightingEditor() {
+  $('lightingModal').hidden = true;
+}
+
+async function saveLightingEditor() {
+  const res = await apiRequest('/api/lighting/config', 'PUT', { scenes: lightDraft });
+  if (!res.ok) {
+    const errEl = $('lightEditorError');
+    errEl.textContent = res.error || 'Invalid lighting config';
+    errEl.hidden = false;
+    return;
+  }
+  closeLightingEditor();
 }
 
 // Web Speech API (Chrome / Edge / Safari)
@@ -802,6 +959,131 @@ $('btnExportLog').addEventListener('click', async () => {
       ? `已儲存診斷報告到：\n${res.relativePath}\n\n在 MacBook 終端機執行 git add logs/reports/ && git commit && git push 即可回傳分析！`
       : `Saved diagnostic report to:\n${res.relativePath}\n\nRun git add logs/reports/ && git commit && git push to send it back for analysis.`,
   );
+});
+
+// QLC+ Lighting Hub events
+$('lightSceneGrid').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-light-scene]');
+  if (!btn) return;
+  const res = await postJson('/api/lighting/scene', {
+    sceneKey: btn.dataset.lightScene,
+  });
+  if (!res.ok && res.replyZh) alert(lang === 'zh' ? res.replyZh : res.replyEn);
+});
+
+$('btnUndoLight').addEventListener('click', async () => {
+  await postJson('/api/lighting/undo');
+});
+
+$('chkLinkLight').addEventListener('change', (e) => {
+  void postJson('/api/lighting/link', { enabled: e.target.checked });
+});
+
+$('btnCueWorship').addEventListener('click', () => {
+  void postJson('/api/action', {
+    action: {
+      type: 'scene_cue',
+      cue: 'worship',
+      labelEn: 'Worship mode (Band ON, Pastor MUTED)',
+      labelZh: '敬拜模式（開敬拜團、靜音牧師）',
+    },
+  });
+});
+
+$('btnCueSermon').addEventListener('click', () => {
+  void postJson('/api/action', {
+    action: {
+      type: 'scene_cue',
+      cue: 'sermon',
+      labelEn: 'Sermon mode (Pastor ON, Band MUTED)',
+      labelZh: '講道模式（開牧師、靜音敬拜團）',
+    },
+  });
+});
+
+$('btnConnectQlc').addEventListener('click', async () => {
+  const host = $('qlcHostInput').value.trim();
+  const port = Number($('qlcPortInput').value.trim() || 9999);
+  const res = await postJson('/api/lighting/connect', { mode: 'qlc', host, port });
+  if (!res.ok) alert(res.error || 'Could not connect to QLC+');
+});
+
+$('btnConnectQlcSim').addEventListener('click', () => {
+  void postJson('/api/lighting/connect', { mode: 'simulator' });
+});
+
+$('btnOpenLighting').addEventListener('click', openLightingEditor);
+$('btnEditLightingInline').addEventListener('click', openLightingEditor);
+$('btnCloseLightModal').addEventListener('click', closeLightingEditor);
+$('btnCancelLightModal').addEventListener('click', closeLightingEditor);
+$('btnSaveLighting').addEventListener('click', saveLightingEditor);
+$('btnResetLighting').addEventListener('click', async () => {
+  await postJson('/api/lighting/reset');
+  setTimeout(openLightingEditor, 120);
+});
+
+$('lightPresetButtons').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-add-light-preset]');
+  if (!btn) return;
+  const p = LIGHT_PRESETS[Number(btn.dataset.addLightPreset)];
+  if (!p) return;
+  const nextId = lightDraft.length;
+  lightDraft.push({
+    key: '',
+    labelZh: p.labelZh,
+    labelEn: p.labelEn,
+    color: p.color,
+    qlcFunctionId: nextId,
+    linkedCue: p.linkedCue,
+    aliases: [...p.aliases],
+  });
+  renderLightEditor();
+  $('lightEditorList').scrollTop = $('lightEditorList').scrollHeight;
+});
+
+$('lightEditorList').addEventListener('click', (e) => {
+  const del = e.target.closest('button[data-del-light]');
+  if (del) {
+    lightDraft.splice(Number(del.dataset.delLight), 1);
+    renderLightEditor();
+    return;
+  }
+  const cue = e.target.closest('button[data-light-cue]');
+  if (cue) {
+    const [idx, val] = cue.dataset.lightCue.split(':');
+    lightDraft[Number(idx)].linkedCue = val;
+    renderLightEditor();
+    return;
+  }
+  const swatch = e.target.closest('button[data-light-color]');
+  if (swatch) {
+    const [idx, color] = swatch.dataset.lightColor.split(':');
+    lightDraft[Number(idx)].color = color;
+    renderLightEditor();
+  }
+});
+
+$('lightEditorList').addEventListener('change', (e) => {
+  const sel = e.target.closest('select[data-light-fn]');
+  if (sel) {
+    lightDraft[Number(sel.dataset.lightFn)].qlcFunctionId = Number(sel.value);
+  }
+});
+
+$('lightEditorList').addEventListener('input', (e) => {
+  const inp = e.target.closest('input[data-light-field]');
+  if (!inp) return;
+  const [idx, field] = inp.dataset.lightField.split(':');
+  const item = lightDraft[Number(idx)];
+  if (!item) return;
+  if (field === 'aliases') {
+    item.aliases = inp.value
+      .split(/[,，、]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } else {
+    item[field] = inp.value;
+  }
 });
 
 // Live SSE stream

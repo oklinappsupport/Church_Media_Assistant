@@ -20,6 +20,10 @@ import {
 import { answerBoothQuestion } from './question-hub.ts';
 import { SessionLogger } from './session-logger.ts';
 import {
+  QlcLightingController,
+  type LightingState,
+} from '../lighting/qlc-controller.ts';
+import {
   BackgroundBalanceMonitor,
   type MonitorAlert,
 } from '../qu/balance-monitor.ts';
@@ -35,6 +39,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CHANNEL_MAP_PATH = path.resolve(
   __dirname,
   '../../data/channel-map.json',
+);
+const DEFAULT_LIGHTING_CONFIG_PATH = path.resolve(
+  __dirname,
+  '../../data/lighting-config.json',
 );
 const DEFAULT_LOGS_DIR = path.resolve(__dirname, '../../logs');
 
@@ -86,6 +94,7 @@ export type AssistantSnapshot = {
     meterDb: number;
   }[];
   alerts: MonitorAlert[];
+  lighting: LightingState;
   messages: ChatMessage[];
   activity: ActivityItem[];
   diagnostics: {
@@ -99,6 +108,7 @@ export class AssistantEngine {
   readonly tcp = new QuTcpTransport();
   readonly session: QuSession;
   readonly monitor: BackgroundBalanceMonitor;
+  readonly lighting: QlcLightingController;
   readonly logger: SessionLogger;
   private channelMapPath: string;
   private lastMeterLogAt = 0;
@@ -125,6 +135,7 @@ export class AssistantEngine {
 
   constructor(options?: {
     channelMapPath?: string;
+    lightingConfigPath?: string;
     logsDir?: string;
     persistLogs?: boolean;
   }) {
@@ -134,6 +145,10 @@ export class AssistantEngine {
     });
     this.session = new QuSession(this.simulator);
     this.monitor = new BackgroundBalanceMonitor(this.channelMap);
+    this.lighting = new QlcLightingController(
+      options?.lightingConfigPath ?? DEFAULT_LIGHTING_CONFIG_PATH,
+    );
+    this.lighting.onChange(() => this.scheduleBroadcast());
 
     this.logger.record('system', 'session.created', {
       wakeWord: this.wakeWord,
@@ -175,6 +190,7 @@ export class AssistantEngine {
   async initSimulator() {
     this.channelMap = await loadChannelMap(this.channelMapPath);
     this.monitor.setChannelMap(this.channelMap);
+    await this.lighting.init();
     await this.session.connect('simulator');
     this.session.enableLive();
     await this.session.startMeters();
@@ -275,6 +291,7 @@ export class AssistantEngine {
       channelConfig: this.channelMap,
       channels,
       alerts: this.monitor.getAlerts(),
+      lighting: this.lighting.state,
       messages: this.messages.slice(-25),
       activity: this.activity.slice(0, 20),
       diagnostics: this.logger.getSummary(),
@@ -438,7 +455,11 @@ export class AssistantEngine {
       textZh: rawText,
     });
 
-    const parsed = parseVoiceCommand(commandText, this.channelMap);
+    const parsed = parseVoiceCommand(
+      commandText,
+      this.channelMap,
+      this.lighting.state.scenes,
+    );
 
     if (parsed.kind === 'wake_only') {
       this.addActivity('voice', 'info', 'Wake word heard', `收到喚醒詞「${this.wakeWord}」`);
@@ -617,6 +638,31 @@ export class AssistantEngine {
         return { ok: true, replyEn, replyZh, action };
       }
 
+      if (action.type === 'light_scene') {
+        const scene = await this.lighting.activateScene(action.sceneKey);
+        this.logger.record('lighting', 'qlc.scene.activated', {
+          key: scene.key,
+          functionId: scene.qlcFunctionId,
+          mode: this.lighting.state.mode,
+        });
+        const replyEn = `Lighting set to ${scene.labelEn}.`;
+        const replyZh = `已切換燈光：${scene.labelZh}。`;
+        this.addActivity(source, 'ok', replyEn, replyZh);
+        return { ok: true, replyEn, replyZh, action };
+      }
+
+      if (action.type === 'light_undo') {
+        const scene = await this.lighting.undoScene();
+        this.logger.record('lighting', 'qlc.scene.undone', {
+          key: scene.key,
+          functionId: scene.qlcFunctionId,
+        });
+        const replyEn = `Lighting restored to ${scene.labelEn}.`;
+        const replyZh = `已還原燈光：${scene.labelZh}。`;
+        this.addActivity(source, 'ok', replyEn, replyZh);
+        return { ok: true, replyEn, replyZh, action };
+      }
+
       if (action.type === 'scene_cue') {
         const speechIds = this.channelMap
           .filter((c) => c.group === 'speech')
@@ -639,8 +685,25 @@ export class AssistantEngine {
             await this.session.setMute(worshipIds, false, 'Unmute worship team');
           }
         }
-        const replyEn = `Switched to ${action.labelEn}.`;
-        const replyZh = `已切換為：${action.labelZh}。`;
+
+        let lightSuffixEn = '';
+        let lightSuffixZh = '';
+        if (this.lighting.state.linkWithSound) {
+          const linked = this.lighting.findLinkedScene(action.cue);
+          if (linked && this.lighting.state.connected) {
+            await this.lighting.activateScene(linked.key);
+            this.logger.record('lighting', 'qlc.scene.linked', {
+              cue: action.cue,
+              key: linked.key,
+              functionId: linked.qlcFunctionId,
+            });
+            lightSuffixEn = ` + ${linked.labelEn}`;
+            lightSuffixZh = ` ＋ ${linked.labelZh}`;
+          }
+        }
+
+        const replyEn = `Switched to ${action.labelEn}${lightSuffixEn}.`;
+        const replyZh = `已切換為：${action.labelZh}${lightSuffixZh}。`;
         this.addActivity(source, 'ok', replyEn, replyZh);
         return { ok: true, replyEn, replyZh, action };
       }

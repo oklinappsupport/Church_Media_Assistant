@@ -19,6 +19,9 @@
         <button id="btnOpenChannels" class="btn btn-secondary">
           ⚙️ <span data-zh="頻道設定" data-en="Channels">頻道設定</span>
         </button>
+        <button id="btnOpenLighting" class="btn btn-secondary">
+          💡 <span data-zh="燈光設定" data-en="Lighting">燈光設定</span>
+        </button>
         <button id="btnHold" class="btn btn-warn">暫停監控 (Hold)</button>
         <button id="btnUndo" class="btn btn-secondary" disabled>還原 (Undo)</button>
         <button id="btnLang" class="btn btn-ghost">EN / 繁中</button>
@@ -71,11 +74,12 @@
         <div class="quick-chips">
           <button class="chip" data-cmd="音控執事，打開牧師麥克風">打開牧師麥克風</button>
           <button class="chip" data-cmd="音控執事，牧師大聲一點">牧師大聲一點 (+2 dB)</button>
-          <button class="chip" data-cmd="音控執事，鋼琴小聲一點">鋼琴小聲一點 (-2 dB)</button>
+          <button class="chip" data-cmd="音控執事，切換講道模式">🎤 切換講道模式 (音+燈)</button>
+          <button class="chip" data-cmd="音控執事，切換敬拜模式">🎵 切換敬拜模式 (音+燈)</button>
+          <button class="chip" data-cmd="音控執事，禱告燈光">💡 禱告燈光</button>
           <button class="chip" data-cmd="音控執事，還原">還原 (Undo)</button>
           <button class="chip chip-qa" data-cmd="現在哪幾軌沒靜音？">❓ 現在哪幾軌沒靜音？</button>
           <button class="chip chip-qa" data-cmd="直播聲音太小怎麼辦？">❓ 直播音量檢查</button>
-          <button class="chip chip-qa" data-cmd="有回授怎麼辦？">❓ 回授處理</button>
           <button class="chip chip-danger" data-cmd="音控執事，把牧師的 Gain 調高">🛡️ 測試安全攔截 (Gain)</button>
         </div>
       </section>
@@ -122,6 +126,51 @@
           </div>
           <p class="hw-note" data-zh="Qu-24 同時只允許一個 TCP MIDI 連線；連線後預設為唯讀，需手動啟用控制。" data-en="Qu-24 allows only 1 TCP MIDI client at a time. Starts read-only until enabled.">
             Qu-24 同時只允許一個 TCP MIDI 連線；連線後預設為唯讀，需手動啟用控制。
+          </p>
+        </details>
+      </section>
+
+      <!-- QLC+ Lighting & Media Hub Card -->
+      <section class="card lighting-card">
+        <div class="card-head">
+          <div>
+            <h2 data-zh="💡 QLC+ 燈光控制與音燈連動" data-en="💡 QLC+ Lighting & Sound-Light Hub">💡 QLC+ 燈光控制與音燈連動</h2>
+            <div class="subtitle" id="lightingStatusMsg">QLC+ Simulator ready</div>
+          </div>
+          <div class="head-right">
+            <label class="toggle">
+              <input type="checkbox" id="chkLinkLight" checked />
+              <span data-zh="🔗 聲音與燈光連動" data-en="🔗 Link Sound + Light">🔗 聲音與燈光連動</span>
+            </label>
+            <button id="btnUndoLight" class="btn btn-secondary btn-sm" disabled data-zh="↩️ 還原燈光" data-en="↩️ Undo Light">↩️ 還原燈光</button>
+            <button id="btnEditLightingInline" class="btn btn-ghost btn-sm">
+              ⚙️ <span data-zh="設定燈光場景" data-en="Setup Scenes">設定燈光場景</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="cue-link-bar">
+          <span class="preset-label" data-zh="主日模式快速切換（聲音 + 燈光）：" data-en="Service Mode Cues (Sound + Light):">
+            主日模式快速切換（聲音 + 燈光）：
+          </span>
+          <button id="btnCueWorship" class="btn btn-primary btn-sm">🎵 <span data-zh="切換敬拜模式" data-en="Worship Mode">切換敬拜模式</span></button>
+          <button id="btnCueSermon" class="btn btn-accent btn-sm">🎤 <span data-zh="切換講道模式" data-en="Sermon Mode">切換講道模式</span></button>
+        </div>
+
+        <div class="light-scene-grid" id="lightSceneGrid"></div>
+
+        <details class="hardware-drawer">
+          <summary data-zh="連線至實體 QLC+ 燈控電腦 (WebSocket 9999)" data-en="Connect to Real QLC+ (WebSocket 9999)">
+            連線至實體 QLC+ 燈控電腦 (WebSocket 9999)
+          </summary>
+          <div class="hw-row">
+            <input id="qlcHostInput" type="text" placeholder="127.0.0.1" value="127.0.0.1" />
+            <input id="qlcPortInput" type="text" placeholder="9999" value="9999" style="width:82px" />
+            <button id="btnConnectQlc" class="btn btn-secondary btn-sm">連線 QLC+</button>
+            <button id="btnConnectQlcSim" class="btn btn-ghost btn-sm">切回燈光模擬器</button>
+          </div>
+          <p class="hw-note" data-zh="在 Mac mini 啟動 QLC+ 時加上 -w（或開啟 Web Access），連線後會自動抓出所有 QLC+ 場景清單。" data-en="Start QLC+ with -w (Web Access enabled). Connecting automatically discovers all QLC+ functions.">
+            在 Mac mini 啟動 QLC+ 時加上 -w（或開啟 Web Access），連線後會自動抓出所有 QLC+ 場景清單。
           </p>
         </details>
       </section>
@@ -182,6 +231,40 @@
           <div class="modal-footer-right">
             <button id="btnCancelModal" class="btn btn-ghost" data-zh="取消" data-en="Cancel">取消</button>
             <button id="btnSaveChannels" class="btn btn-primary" data-zh="儲存並套用" data-en="Save & Apply">儲存並套用</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- QLC+ Lighting Setup Modal -->
+    <div class="modal-backdrop" id="lightingModal" hidden>
+      <div class="modal">
+        <div class="modal-head">
+          <h2 data-zh="💡 QLC+ 燈光場景設定（點選對應 Function）" data-en="💡 QLC+ Lighting Setup (Click-to-Map Functions)">
+            💡 QLC+ 燈光場景設定（點選對應 Function）
+          </h2>
+          <button id="btnCloseLightModal" class="btn btn-ghost btn-sm">✕</button>
+        </div>
+        <p class="modal-desc" data-zh="點選下方按鈕新增燈光場景，直接從下拉選單綁定 QLC+ Function 與音燈連動模式（儲存在 data/lighting-config.json）。" data-en="Click presets to add lighting scenes, pick QLC+ functions from the dropdown, and link to service modes (saved to data/lighting-config.json).">
+          點選下方按鈕新增燈光場景，直接從下拉選單綁定 QLC+ Function 與音燈連動模式（儲存在 data/lighting-config.json）。
+        </p>
+
+        <div class="preset-bar">
+          <span class="preset-label" data-zh="一鍵新增場景：" data-en="Quick Add Scene:">一鍵新增場景：</span>
+          <div id="lightPresetButtons" class="preset-buttons"></div>
+        </div>
+
+        <div id="lightEditorError" class="editor-error" hidden></div>
+
+        <div id="lightEditorList" class="editor-cards"></div>
+
+        <div class="modal-footer">
+          <div class="modal-footer-left">
+            <button id="btnResetLighting" class="btn btn-ghost btn-sm" data-zh="恢復預設" data-en="Reset Defaults">恢復預設</button>
+          </div>
+          <div class="modal-footer-right">
+            <button id="btnCancelLightModal" class="btn btn-ghost" data-zh="取消" data-en="Cancel">取消</button>
+            <button id="btnSaveLighting" class="btn btn-primary" data-zh="儲存並套用" data-en="Save & Apply">儲存並套用</button>
           </div>
         </div>
       </div>

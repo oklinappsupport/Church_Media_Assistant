@@ -120,9 +120,11 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
 // 5. End-to-end AssistantEngine: wake-word, custom channel map, Q&A hub, readback, Undo
 {
   const tmpMap = path.join(os.tmpdir(), `cma-channels-${Date.now()}.json`);
+  const tmpLight = path.join(os.tmpdir(), `cma-lights-${Date.now()}.json`);
   const tmpLogs = path.join(os.tmpdir(), `cma-logs-${Date.now()}`);
   const engine = new AssistantEngine({
     channelMapPath: tmpMap,
+    lightingConfigPath: tmpLight,
     logsDir: tmpLogs,
   });
   await engine.initSimulator();
@@ -149,6 +151,22 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
   const qaStream = await engine.handleVoiceTranscript('直播聲音太小怎麼辦？', false, 'text');
   assert.equal(qaStream.ok, true);
   assert.match(qaStream.replyZh, /Post-Fader/);
+
+  // QLC+ Lighting voice control + Undo
+  const lightPrayer = await engine.handleVoiceTranscript('音控執事，禱告燈光', true);
+  assert.equal(lightPrayer.ok, true);
+  assert.equal(engine.lighting.state.activeSceneKey, 'prayer');
+
+  const lightUndo = await engine.handleVoiceTranscript('音控執事，還原燈光', true);
+  assert.equal(lightUndo.ok, true);
+  assert.equal(engine.lighting.state.activeSceneKey, 'worship');
+
+  // Sound + Lighting linked cue ("切換講道模式" flips Qu-24 + QLC+ sermon scene)
+  const sermonCue = await engine.handleVoiceTranscript('音控執事，切換講道模式', true);
+  assert.equal(sermonCue.ok, true);
+  assert.equal(engine.simulator.board.ch1.muted, false);
+  assert.equal(engine.simulator.board.ch2.muted, true);
+  assert.equal(engine.lighting.state.activeSceneKey, 'sermon');
 
   // Update channel patch & test custom alias voice command on ch5
   await engine.updateChannelMap([

@@ -33,6 +33,13 @@ export type ApprovedAction =
       labelEn: string;
       labelZh: string;
     }
+  | {
+      type: 'light_scene';
+      sceneKey: string;
+      labelEn: string;
+      labelZh: string;
+    }
+  | { type: 'light_undo' }
   | { type: 'undo' }
   | { type: 'hold'; active: boolean }
   | { type: 'status' };

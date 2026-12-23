@@ -5,7 +5,7 @@ import path from 'node:path';
 export type DiagnosticEvent = {
   at: string;
   level: 'info' | 'warn' | 'error';
-  category: 'system' | 'qu' | 'voice' | 'monitor' | 'ui' | 'safety';
+  category: 'system' | 'qu' | 'lighting' | 'voice' | 'monitor' | 'ui' | 'safety';
   event: string;
   details: Record<string, unknown>;
 };

@@ -4,6 +4,11 @@ import {
   type ChannelTarget,
 } from './channel-map.ts';
 import {
+  DEFAULT_LIGHT_SCENES,
+  findLightSceneByText,
+  type LightSceneConfig,
+} from '../lighting/qlc-controller.ts';
+import {
   checkForbiddenText,
   validateAction,
   type ApprovedAction,
@@ -91,6 +96,7 @@ export type ParseIntentResult =
 export function parseVoiceCommand(
   commandText: string,
   channelMap: ChannelTarget[] = DEFAULT_CHANNEL_MAP,
+  lightScenes: LightSceneConfig[] = DEFAULT_LIGHT_SCENES,
 ): ParseIntentResult {
   const text = commandText.trim();
   if (!text) {
@@ -120,7 +126,13 @@ export function parseVoiceCommand(
     return { kind: 'action', decision: blocked };
   }
 
-  // 3. Undo
+  // 3. Undo (lighting-specific or mixer undo)
+  if (/(還原燈光|恢復燈光|燈光還原|undo\s+light)/i.test(text)) {
+    return {
+      kind: 'action',
+      decision: validateAction({ type: 'light_undo' }),
+    };
+  }
   if (/\b(undo|revert|cancel\s+last)\b|還原|復原|退回|取消剛剛|剛才那個取消/i.test(text)) {
     return {
       kind: 'action',
@@ -170,6 +182,20 @@ export function parseVoiceCommand(
         cue: 'worship',
         labelEn: 'Worship mode (Band ON, Pastor MUTED)',
         labelZh: '敬拜模式（開敬拜團、靜音牧師）',
+      }),
+    };
+  }
+
+  // 6b. Lighting scene commands (QLC+)
+  const matchedLight = findLightSceneByText(text, lightScenes);
+  if (matchedLight) {
+    return {
+      kind: 'action',
+      decision: validateAction({
+        type: 'light_scene',
+        sceneKey: matchedLight.key,
+        labelEn: matchedLight.labelEn,
+        labelZh: matchedLight.labelZh,
       }),
     };
   }
