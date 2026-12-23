@@ -637,9 +637,13 @@ async function saveLightingEditor() {
 }
 
 // 2D Stage Floor Plan & Smart Fixture Inspector
-const GRID_STEP = 5; // 5% snap-to-grid (20x20 stage grid)
-const snapGrid = (pct, min = 5, max = 95) =>
-  Math.max(min, Math.min(max, Math.round(pct / GRID_STEP) * GRID_STEP));
+const GRID_STEP_X = 2.5; // Finer 2.5% horizontal snap (40 columns)
+const GRID_STEP_Y = 2.5; // Finer 2.5% vertical snap (40 rows)
+const snapGridX = (pct) =>
+  Math.max(5, Math.min(95, Math.round(pct / GRID_STEP_X) * GRID_STEP_X));
+const snapGridY = (pct) =>
+  Math.max(7.5, Math.min(92.5, Math.round(pct / GRID_STEP_Y) * GRID_STEP_Y));
+let dragPos = null; // { id, x, y } held during active drag so SSE never resets DOM
 
 const FIXTURE_COLOR_PRESETS = [
   { labelZh: '講道暖白', labelEn: 'Warm White', hex: '#ffe1af', r: 255, g: 225, b: 175, w: 220 },
@@ -662,7 +666,7 @@ function fixtureCssColor(v) {
 
 function renderFloorPlan(fixtures) {
   const wrap = $('floorPlanFixtures');
-  if (!wrap) return;
+  if (!wrap || draggingFixtureId) return; // Never clobber DOM during active drag!
   wrap.innerHTML = fixtures
     .map((fx) => {
       const selected = selectedFixtureIds.has(fx.id);
@@ -1341,14 +1345,26 @@ $('chkDragLayout').addEventListener('change', (e) => {
   $('stageFloorPlan').classList.toggle('drag-mode', e.target.checked);
 });
 
-// Floor Plan click-to-select & snap-to-grid drag-to-reposition
+// Floor Plan click-to-select & smooth snap-to-grid drag-to-reposition
 $('stageFloorPlan').addEventListener('pointerdown', (e) => {
   const node = e.target.closest('.fx-node');
   if (!node) return;
   const fxId = node.dataset.fxId;
   if ($('chkDragLayout').checked) {
+    e.preventDefault();
     draggingFixtureId = fxId;
     node.classList.add('dragging');
+    try {
+      node.setPointerCapture(e.pointerId);
+    } catch {}
+    const rect = $('stageFloorPlan').getBoundingClientRect();
+    const x = snapGridX(((e.clientX - rect.left) / rect.width) * 100);
+    const y = snapGridY(((e.clientY - rect.top) / rect.height) * 100);
+    dragPos = { id: fxId, x, y };
+    $('snapGuideX').style.display = 'block';
+    $('snapGuideY').style.display = 'block';
+    $('snapGuideX').style.left = `${x}%`;
+    $('snapGuideY').style.top = `${y}%`;
     return;
   }
   if (e.shiftKey || e.ctrlKey || e.metaKey) {
@@ -1365,13 +1381,16 @@ $('stageFloorPlan').addEventListener('pointerdown', (e) => {
 window.addEventListener('pointermove', (e) => {
   if (draggingFixtureId) {
     const rect = $('stageFloorPlan').getBoundingClientRect();
-    const x = snapGrid(((e.clientX - rect.left) / rect.width) * 100);
-    const y = snapGrid(((e.clientY - rect.top) / rect.height) * 100, 10, 90);
+    const x = snapGridX(((e.clientX - rect.left) / rect.width) * 100);
+    const y = snapGridY(((e.clientY - rect.top) / rect.height) * 100);
+    dragPos = { id: draggingFixtureId, x, y };
     const node = $('floorPlanFixtures').querySelector(`[data-fx-id="${draggingFixtureId}"]`);
     if (node) {
       node.style.left = `${x}%`;
       node.style.top = `${y}%`;
     }
+    $('snapGuideX').style.left = `${x}%`;
+    $('snapGuideY').style.top = `${y}%`;
     return;
   }
   if (xyDragging) {
@@ -1384,14 +1403,27 @@ window.addEventListener('pointermove', (e) => {
   }
 });
 
-window.addEventListener('pointerup', (e) => {
+window.addEventListener('pointerup', () => {
   if (draggingFixtureId) {
-    const rect = $('stageFloorPlan').getBoundingClientRect();
-    const x = snapGrid(((e.clientX - rect.left) / rect.width) * 100);
-    const y = snapGrid(((e.clientY - rect.top) / rect.height) * 100, 10, 90);
+    const drop = dragPos;
     const id = draggingFixtureId;
     draggingFixtureId = null;
-    void apiRequest('/api/lighting/fixtures/config', 'PUT', { id, patch: { x, y } });
+    dragPos = null;
+    $('snapGuideX').style.display = 'none';
+    $('snapGuideY').style.display = 'none';
+    if (drop) {
+      // Optimistically update local fixture state so it never jumps back before server echoes
+      const localFx = latest?.lighting?.fixtures?.find((f) => f.id === id);
+      if (localFx) {
+        localFx.x = drop.x;
+        localFx.y = drop.y;
+      }
+      renderFloorPlan(latest?.lighting?.fixtures || []);
+      void apiRequest('/api/lighting/fixtures/config', 'PUT', {
+        id,
+        patch: { x: drop.x, y: drop.y },
+      });
+    }
   }
   xyDragging = false;
 });

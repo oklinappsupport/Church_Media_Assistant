@@ -526,8 +526,12 @@ export class QlcLightingController {
     if (typeof patch.nameEn === 'string' && patch.nameEn.trim()) {
       fx.nameEn = patch.nameEn.trim();
     }
-    if (typeof patch.x === 'number') fx.x = clamp(patch.x, 4, 96);
-    if (typeof patch.y === 'number') fx.y = clamp(patch.y, 6, 94);
+    if (typeof patch.x === 'number') {
+      fx.x = Math.max(4, Math.min(96, Math.round(patch.x * 2) / 2));
+    }
+    if (typeof patch.y === 'number') {
+      fx.y = Math.max(6, Math.min(94, Math.round(patch.y * 2) / 2));
+    }
     if (typeof patch.dmxStart === 'number') {
       if (!Number.isInteger(patch.dmxStart) || patch.dmxStart < 1 || patch.dmxStart > 512) {
         throw new Error('DMX start address must be between 1 and 512.');

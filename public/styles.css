@@ -908,21 +908,44 @@ select {
   background-color: #0a0d12;
   background-image:
     radial-gradient(circle at 50% 60%, rgba(59, 130, 246, 0.08), transparent 65%),
-    linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
-  background-size: 100% 100%, 5% 100%, 100% 5%;
+    radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 100% 100%, 2.5% 5%;
   border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
   user-select: none;
+  touch-action: none;
 }
 
 .stage-floorplan.drag-mode {
   background-image:
     radial-gradient(circle at 50% 60%, rgba(59, 130, 246, 0.1), transparent 65%),
-    linear-gradient(to right, rgba(59, 130, 246, 0.16) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(59, 130, 246, 0.16) 1px, transparent 1px);
-  border-color: rgba(59, 130, 246, 0.55);
+    linear-gradient(to right, rgba(59, 130, 246, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(59, 130, 246, 0.14) 1px, transparent 1px),
+    radial-gradient(rgba(147, 197, 253, 0.35) 1.2px, transparent 1.2px);
+  background-size: 100% 100%, 10% 100%, 100% 10%, 2.5% 5%;
+  border-color: rgba(59, 130, 246, 0.65);
+}
+
+.snap-guide-x,
+.snap-guide-y {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+  background: rgba(59, 130, 246, 0.55);
+  display: none;
+}
+
+.snap-guide-x {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.snap-guide-y {
+  left: 0;
+  right: 0;
+  height: 1px;
 }
 
 .stage-zone {
@@ -979,13 +1002,17 @@ select {
   gap: 3px;
   cursor: pointer;
   z-index: 2;
-  transition: left 0.09s cubic-bezier(0.2, 0.9, 0.3, 1), top 0.09s cubic-bezier(0.2, 0.9, 0.3, 1);
+  touch-action: none;
+}
+
+.stage-floorplan.drag-mode .fx-node {
+  cursor: grab;
 }
 
 .fx-node.dragging {
-  cursor: grabbing;
-  z-index: 10;
-  transition: left 0.05s ease-out, top 0.05s ease-out;
+  cursor: grabbing !important;
+  z-index: 20;
+  transition: none !important;
 }
 
 .fx-disc {
