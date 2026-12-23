@@ -1,0 +1,420 @@
+import { DEFAULT_CHANNEL_MAP, type ChannelTarget } from './channel-map.ts';
+import {
+  validateAction,
+  type ApprovedAction,
+} from './safety-guard.ts';
+import {
+  DEFAULT_WAKE_WORDS,
+  extractWakeCommand,
+  parseVoiceCommand,
+} from './voice-intent.ts';
+import {
+  BackgroundBalanceMonitor,
+  type MonitorAlert,
+} from '../qu/balance-monitor.ts';
+import { QuSession, type QuSessionState } from '../qu/qu-session.ts';
+import {
+  QuSimulatorTransport,
+  type SimScenario,
+} from '../qu/qu-simulator.ts';
+import { QuTcpTransport } from '../qu/qu-transport.ts';
+import { rawDb } from '../qu/qu-protocol.ts';
+
+export type ActivityItem = {
+  id: string;
+  at: string;
+  source: 'voice' | 'ui' | 'monitor' | 'system';
+  status: 'ok' | 'blocked' | 'info' | 'error';
+  textEn: string;
+  textZh: string;
+};
+
+export type CommandResponse = {
+  ok: boolean;
+  blocked?: boolean;
+  replyEn: string;
+  replyZh: string;
+  action?: ApprovedAction;
+};
+
+export type AssistantSnapshot = {
+  qu: QuSessionState;
+  scenario: SimScenario;
+  hold: boolean;
+  monitorEnabled: boolean;
+  wakeWord: string;
+  channels: {
+    key: string;
+    labelEn: string;
+    labelZh: string;
+    group: string;
+    ids: string[];
+    muted: boolean;
+    db: number | null;
+    meterDb: number;
+  }[];
+  alerts: MonitorAlert[];
+  activity: ActivityItem[];
+};
+
+export class AssistantEngine {
+  readonly simulator = new QuSimulatorTransport();
+  readonly tcp = new QuTcpTransport();
+  readonly session: QuSession;
+  readonly monitor: BackgroundBalanceMonitor;
+  readonly channelMap: ChannelTarget[] = DEFAULT_CHANNEL_MAP;
+
+  private hold = false;
+  private wakeWord = '音控小哥';
+  private activity: ActivityItem[] = [];
+  private listeners = new Set<(snapshot: AssistantSnapshot) => void>();
+  private broadcastTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    this.session = new QuSession(this.simulator);
+    this.monitor = new BackgroundBalanceMonitor(this.channelMap);
+
+    this.session.onChange(() => this.scheduleBroadcast());
+    this.session.onMeters((frame) => {
+      if (this.hold) return;
+      const raised = this.monitor.ingest(frame, this.session.state.observed);
+      for (const alert of raised) {
+        this.addActivity('monitor', 'info', alert.titleEn, alert.titleZh);
+      }
+    });
+  }
+
+  async initSimulator() {
+    await this.session.connect('simulator');
+    this.session.enableLive();
+    await this.session.startMeters();
+    this.addActivity(
+      'system',
+      'info',
+      'Qu-24 Simulator connected (31/31 synced, live readback active).',
+      'Qu-24 模擬器已連線（31 軌同步完成，讀回確認運作中）。',
+    );
+  }
+
+  onSnapshot(listener: (snapshot: AssistantSnapshot) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private scheduleBroadcast() {
+    if (this.broadcastTimer) return;
+    this.broadcastTimer = setTimeout(() => {
+      this.broadcastTimer = undefined;
+      const snap = this.getSnapshot();
+      for (const fn of this.listeners) fn(snap);
+    }, 80);
+  }
+
+  private addActivity(
+    source: ActivityItem['source'],
+    status: ActivityItem['status'],
+    textEn: string,
+    textZh: string,
+  ) {
+    this.activity.unshift({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      at: new Date().toISOString(),
+      source,
+      status,
+      textEn,
+      textZh,
+    });
+    if (this.activity.length > 50) this.activity.length = 50;
+    this.scheduleBroadcast();
+  }
+
+  getSnapshot(): AssistantSnapshot {
+    const { observed, meters } = this.session.state;
+    const channels = this.channelMap.map((ch) => {
+      const firstId = ch.ids[0];
+      const obs = observed[firstId];
+      const meterDb = Math.max(...ch.ids.map((id) => meters[id] ?? -60));
+      return {
+        key: ch.key,
+        labelEn: ch.labelEn,
+        labelZh: ch.labelZh,
+        group: ch.group,
+        ids: ch.ids,
+        muted: obs?.muted ?? true,
+        db: typeof obs?.raw === 'number' ? rawDb(obs.raw) : null,
+        meterDb,
+      };
+    });
+
+    return {
+      qu: this.session.state,
+      scenario: this.simulator.getScenario(),
+      hold: this.hold,
+      monitorEnabled: this.monitor.enabled,
+      wakeWord: this.wakeWord,
+      channels,
+      alerts: this.monitor.getAlerts(),
+      activity: this.activity.slice(0, 20),
+    };
+  }
+
+  setWakeWord(word: string) {
+    const trimmed = word.trim();
+    if (trimmed) {
+      this.wakeWord = trimmed;
+      this.scheduleBroadcast();
+    }
+  }
+
+  setMonitorEnabled(enabled: boolean) {
+    this.monitor.enabled = enabled;
+    if (!enabled) this.monitor.reset();
+    this.addActivity(
+      'ui',
+      'info',
+      `Background balance monitor ${enabled ? 'enabled' : 'paused'}.`,
+      `背景聲音平衡監控已${enabled ? '開啟' : '暫停'}。`,
+    );
+  }
+
+  setScenario(scenario: SimScenario) {
+    this.monitor.reset();
+    this.simulator.setScenario(scenario);
+    this.addActivity(
+      'system',
+      'info',
+      `Simulator scenario set to: ${scenario}`,
+      `模擬器情境切換為：${scenario}`,
+    );
+  }
+
+  async connectMode(mode: 'simulator' | 'tcp', host?: string) {
+    this.monitor.reset();
+    if (mode === 'simulator') {
+      await this.session.switchTransport(this.simulator);
+      await this.session.connect('simulator');
+      this.session.enableLive();
+      await this.session.startMeters();
+      this.addActivity(
+        'system',
+        'info',
+        'Switched to Qu-24 Simulator.',
+        '已切換至 Qu-24 模擬器模式。',
+      );
+    } else {
+      const targetHost = (host || '').trim();
+      await this.session.switchTransport(this.tcp);
+      await this.session.connect(targetHost);
+      // Real hardware starts read-only until operator explicitly enables live control!
+      this.addActivity(
+        'system',
+        'info',
+        `Connected to real Qu-24 at ${targetHost} (read-only until enabled).`,
+        `已連線至實體 Qu-24 (${targetHost})，目前為唯讀狀態，請確認後再啟用控制。`,
+      );
+    }
+  }
+
+  enableLiveControl() {
+    this.session.enableLive();
+    this.addActivity(
+      'ui',
+      'ok',
+      'Live Qu-24 control enabled.',
+      '已啟用 Qu-24 即時控制。',
+    );
+  }
+
+  dismissAlert(alertId: string) {
+    this.monitor.dismiss(alertId);
+    this.scheduleBroadcast();
+  }
+
+  async acceptAlert(alertId: string): Promise<CommandResponse> {
+    const alert = this.monitor.getAlerts().find((a) => a.id === alertId);
+    if (!alert?.proposedAction) {
+      return {
+        ok: false,
+        replyEn: 'Alert has no automated action.',
+        replyZh: '此提醒沒有可自動執行的操作，請直接在控台處理。',
+      };
+    }
+    const res = await this.executeAction(alert.proposedAction, 'monitor');
+    if (res.ok) this.monitor.dismiss(alertId);
+    return res;
+  }
+
+  async handleVoiceTranscript(
+    transcript: string,
+    requireWakeWord = false,
+  ): Promise<CommandResponse & { triggered: boolean }> {
+    let commandText = transcript.trim();
+    if (requireWakeWord) {
+      const wakeWords = [this.wakeWord, ...DEFAULT_WAKE_WORDS];
+      const extracted = extractWakeCommand(transcript, wakeWords);
+      if (!extracted.triggered) {
+        return {
+          ok: false,
+          triggered: false,
+          replyEn: '',
+          replyZh: '',
+        };
+      }
+      commandText = extracted.commandText;
+    }
+
+    const parsed = parseVoiceCommand(commandText, this.channelMap);
+    if (parsed.kind === 'wake_only') {
+      this.addActivity('voice', 'info', `Wake word heard`, `收到喚醒詞「${this.wakeWord}」`);
+      return {
+        ok: true,
+        triggered: true,
+        replyEn: parsed.replyEn,
+        replyZh: parsed.replyZh,
+      };
+    }
+
+    if (parsed.kind === 'unknown') {
+      this.addActivity('voice', 'info', parsed.replyEn, parsed.replyZh);
+      return {
+        ok: false,
+        triggered: true,
+        replyEn: parsed.replyEn,
+        replyZh: parsed.replyZh,
+      };
+    }
+
+    if (!parsed.decision.allowed) {
+      this.addActivity(
+        'voice',
+        'blocked',
+        parsed.decision.reasonEn,
+        parsed.decision.reasonZh,
+      );
+      return {
+        ok: false,
+        blocked: true,
+        triggered: true,
+        replyEn: parsed.decision.reasonEn,
+        replyZh: parsed.decision.reasonZh,
+      };
+    }
+
+    const res = await this.executeAction(parsed.decision.action, 'voice');
+    return { ...res, triggered: true };
+  }
+
+  async executeAction(
+    action: ApprovedAction,
+    source: ActivityItem['source'] = 'ui',
+  ): Promise<CommandResponse> {
+    const check = validateAction(action);
+    if (!check.allowed) {
+      this.addActivity(source, 'blocked', check.reasonEn, check.reasonZh);
+      return {
+        ok: false,
+        blocked: true,
+        replyEn: check.reasonEn,
+        replyZh: check.reasonZh,
+      };
+    }
+
+    try {
+      if (action.type === 'hold') {
+        this.hold = action.active;
+        const replyEn = action.active
+          ? 'Hold active. Background alerts paused.'
+          : 'Resumed background monitoring.';
+        const replyZh = action.active
+          ? '已暫停背景監控 (Hold)。'
+          : '已恢復背景監控。';
+        this.addActivity(source, 'ok', replyEn, replyZh);
+        return { ok: true, replyEn, replyZh, action };
+      }
+
+      if (action.type === 'status') {
+        const alerts = this.monitor.getAlerts();
+        const replyEn = alerts.length
+          ? `${alerts.length} active alert: ${alerts[0].titleEn}`
+          : 'All monitored channels look balanced.';
+        const replyZh = alerts.length
+          ? `目前有 ${alerts.length} 個提醒：${alerts[0].titleZh}`
+          : '目前聲音平衡正常，沒有異常提醒。';
+        this.addActivity(source, 'info', replyEn, replyZh);
+        return { ok: true, replyEn, replyZh, action };
+      }
+
+      if (action.type === 'undo') {
+        const undone = await this.session.undo();
+        const replyEn = `Undone: ${undone}`;
+        const replyZh = `已還原上一步操作：${undone}`;
+        this.addActivity(source, 'ok', replyEn, replyZh);
+        return { ok: true, replyEn, replyZh, action };
+      }
+
+      if (action.type === 'mute') {
+        await this.session.setMute(action.ids, action.muted, action.labelEn);
+        const replyEn = `Done: ${action.labelEn}. Say "undo" to revert.`;
+        const replyZh = `已完成：${action.labelZh}。說「還原」可退回。`;
+        this.addActivity(source, 'ok', replyEn, replyZh);
+        return { ok: true, replyEn, replyZh, action };
+      }
+
+      if (action.type === 'nudge_fader') {
+        const changes = await this.session.nudgeFader(
+          action.ids,
+          action.deltaDb,
+          action.labelEn,
+        );
+        if (!changes.length) {
+          const replyEn = `Skipped ${action.labelEn} (channel is muted or already at limit).`;
+          const replyZh = `未調整 ${action.labelZh}（頻道目前為靜音或已達安全上下限）。`;
+          this.addActivity(source, 'info', replyEn, replyZh);
+          return { ok: false, replyEn, replyZh, action };
+        }
+        const replyEn = `Done: ${action.labelEn}. Say "undo" to revert.`;
+        const replyZh = `已微調：${action.labelZh}。說「還原」可退回。`;
+        this.addActivity(source, 'ok', replyEn, replyZh);
+        return { ok: true, replyEn, replyZh, action };
+      }
+
+      if (action.type === 'scene_cue') {
+        const worshipIds = [
+          'ch2',
+          'ch3',
+          'ch4',
+          'ch9',
+          'ch10',
+          'ch11',
+          'ch13',
+          'ch14',
+        ];
+        if (action.cue === 'sermon') {
+          await this.session.setMute(worshipIds, true, 'Mute worship for sermon');
+          await this.session.setMute(['ch1'], false, 'Unmute pastor for sermon');
+        } else {
+          await this.session.setMute(['ch1'], true, 'Mute pastor for worship');
+          await this.session.setMute(worshipIds, false, 'Unmute worship team');
+        }
+        const replyEn = `Switched to ${action.labelEn}.`;
+        const replyZh = `已切換為：${action.labelZh}。`;
+        this.addActivity(source, 'ok', replyEn, replyZh);
+        return { ok: true, replyEn, replyZh, action };
+      }
+
+      return {
+        ok: false,
+        replyEn: 'Unsupported action.',
+        replyZh: '不支援的操作。',
+      };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      this.addActivity(source, 'error', msg, `操作失敗：${msg}`);
+      return {
+        ok: false,
+        replyEn: msg,
+        replyZh: `操作失敗：${msg}`,
+      };
+    }
+  }
+}

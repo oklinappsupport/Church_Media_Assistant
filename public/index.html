@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>音控小哥 · Church Media Assistant</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" id="statusDot"></span>
+        <div>
+          <h1 id="appTitle">音控小哥 · Qu-24 語音助理</h1>
+          <div class="subtitle" id="connectionMsg">Connecting…</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btnHold" class="btn btn-warn">暫停監控 (Hold)</button>
+        <button id="btnUndo" class="btn btn-secondary" disabled>還原 (Undo)</button>
+        <button id="btnLang" class="btn btn-ghost">EN / 繁中</button>
+      </div>
+    </header>
+
+    <main class="grid">
+      <!-- Voice Talkback Panel -->
+      <section class="card talkback-card">
+        <div class="card-head">
+          <h2 data-zh="Talkback 語音控制（音控小哥）" data-en="Talkback Voice Assistant">Talkback 語音控制（音控小哥）</h2>
+          <label class="toggle">
+            <input type="checkbox" id="chkTts" checked />
+            <span data-zh="耳機語音回覆" data-en="Voice Reply">耳機語音回覆</span>
+          </label>
+        </div>
+
+        <div class="voice-controls">
+          <button id="btnWakeListen" class="btn btn-primary btn-lg">
+            🎙️ <span id="wakeListenLabel">開啟「音控小哥」常駐監聽</span>
+          </button>
+          <button id="btnPtt" class="btn btn-accent btn-lg">
+            🗣️ <span data-zh="按一下直接下指令 (PTT)" data-en="Tap to Speak (PTT)">按一下直接下指令 (PTT)</span>
+          </button>
+        </div>
+
+        <div class="wake-row">
+          <label for="wakeWordInput" data-zh="喚醒名稱：" data-en="Wake Word:">喚醒名稱：</label>
+          <input id="wakeWordInput" type="text" value="音控小哥" />
+          <button id="btnSaveWake" class="btn btn-secondary btn-sm" data-zh="更新" data-en="Save">更新</button>
+        </div>
+
+        <div class="transcript-box" id="transcriptBox">
+          <div class="transcript-heard" id="heardText">尚未收到語音指令。試著說：「音控小哥，打開牧師麥克風」</div>
+          <div class="transcript-reply" id="replyText"></div>
+        </div>
+
+        <form id="textCmdForm" class="cmd-form">
+          <input
+            id="textCmdInput"
+            type="text"
+            placeholder="輸入測試指令，例如：音控小哥 牧師大聲一點 / unmute pastor / 調高 Gain"
+          />
+          <button type="submit" class="btn btn-primary" data-zh="送出" data-en="Send">送出</button>
+        </form>
+
+        <div class="quick-chips">
+          <button class="chip" data-cmd="音控小哥，打開牧師麥克風">打開牧師麥克風</button>
+          <button class="chip" data-cmd="音控小哥，牧師大聲一點">牧師大聲一點 (+2 dB)</button>
+          <button class="chip" data-cmd="音控小哥，鋼琴小聲一點">鋼琴小聲一點 (-2 dB)</button>
+          <button class="chip" data-cmd="音控小哥，切換講道模式">切換講道模式</button>
+          <button class="chip" data-cmd="音控小哥，還原">還原 (Undo)</button>
+          <button class="chip chip-danger" data-cmd="音控小哥，把牧師的 Gain 調高">測試安全攔截 (Gain)</button>
+        </div>
+      </section>
+
+      <!-- Background Sound Balance Monitor -->
+      <section class="card monitor-card">
+        <div class="card-head">
+          <h2 data-zh="背景聲音平衡監控" data-en="Background Sound Monitor">背景聲音平衡監控</h2>
+          <label class="toggle">
+            <input type="checkbox" id="chkMonitor" checked />
+            <span data-zh="持續監控中" data-en="Active">持續監控中</span>
+          </label>
+        </div>
+
+        <div id="alertsList" class="alerts-list">
+          <div class="empty-state" data-zh="目前聲音平衡正常，無異常提醒。" data-en="All monitored channels look balanced.">
+            目前聲音平衡正常，無異常提醒。
+          </div>
+        </div>
+
+        <div class="scenario-box">
+          <div class="section-label" data-zh="模擬器情境測試（點擊觸發真實儀表異常）：" data-en="Simulator Test Scenarios:">
+            模擬器情境測試（點擊觸發真實儀表異常）：
+          </div>
+          <div class="scenario-grid" id="scenarioButtons">
+            <button class="btn btn-sm" data-scenario="worship">🎵 敬拜 Worship</button>
+            <button class="btn btn-sm" data-scenario="sermon">🎤 講道 Sermon</button>
+            <button class="btn btn-sm btn-warn-outline" data-scenario="pastor-muted-talking">🔇 牧師靜音中講話</button>
+            <button class="btn btn-sm btn-warn-outline" data-scenario="pastor-quiet">🔉 牧師變小聲</button>
+            <button class="btn btn-sm btn-warn-outline" data-scenario="vocal-buried">🎸 主領被樂團蓋過</button>
+            <button class="btn btn-sm btn-danger-outline" data-scenario="clipping-alert">⚠️ 接近破音 Clipping</button>
+          </div>
+        </div>
+
+        <details class="hardware-drawer">
+          <summary data-zh="切換至實體 Qu-24 控台連線 (TCP 51325)" data-en="Switch to Real Qu-24 Console (TCP 51325)">
+            切換至實體 Qu-24 控台連線 (TCP 51325)
+          </summary>
+          <div class="hw-row">
+            <input id="quHostInput" type="text" placeholder="192.168.1.24" value="192.168.1.24" />
+            <button id="btnConnectTcp" class="btn btn-secondary btn-sm">連線 Qu-24</button>
+            <button id="btnConnectSim" class="btn btn-ghost btn-sm">切回模擬器</button>
+            <button id="btnEnableLive" class="btn btn-primary btn-sm" style="display:none">啟用實體控制</button>
+          </div>
+          <p class="hw-note" data-zh="Qu-24 同時只允許一個 TCP MIDI 連線；連線後預設為唯讀，需手動啟用控制。" data-en="Qu-24 allows only 1 TCP MIDI client at a time. Starts read-only until enabled.">
+            Qu-24 同時只允許一個 TCP MIDI 連線；連線後預設為唯讀，需手動啟用控制。
+          </p>
+        </details>
+      </section>
+
+      <!-- Live Channel Strips -->
+      <section class="card mixer-card">
+        <div class="card-head">
+          <h2 data-zh="Qu-24 即時頻道監控與讀回" data-en="Qu-24 Live Channels (Readback Verified)">Qu-24 即時頻道監控與讀回</h2>
+          <span class="peak-badge" id="peakBadge">Peak: -60 dB</span>
+        </div>
+        <div class="channel-grid" id="channelGrid"></div>
+      </section>
+
+      <!-- Activity & Safety Log -->
+      <section class="card log-card">
+        <div class="card-head">
+          <h2 data-zh="操作與安全紀錄" data-en="Activity & Safety Audit Log">操作與安全紀錄</h2>
+        </div>
+        <ul id="activityList" class="activity-list"></ul>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
