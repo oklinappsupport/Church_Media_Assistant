@@ -68,8 +68,30 @@ export async function startServer(port = PORT, host = HOST) {
         const result = await engine.handleVoiceTranscript(
           String(body.transcript || ''),
           Boolean(body.requireWakeWord),
+          body.via === 'text' ? 'text' : 'voice',
         );
         return sendJson(res, 200, result);
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/chat') {
+        const body = await readJson(req);
+        const result = await engine.handleVoiceTranscript(
+          String(body.text || ''),
+          false,
+          'text',
+        );
+        return sendJson(res, 200, result);
+      }
+
+      if (req.method === 'PUT' && url.pathname === '/api/channels') {
+        const body = await readJson(req);
+        const channels = await engine.updateChannelMap(body.channels);
+        return sendJson(res, 200, { ok: true, channels });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/channels/reset') {
+        const channels = await engine.resetChannelMap();
+        return sendJson(res, 200, { ok: true, channels });
       }
 
       if (req.method === 'POST' && url.pathname === '/api/action') {
@@ -140,7 +162,7 @@ export async function startServer(port = PORT, host = HOST) {
         res.end('Not found');
         return;
       }
-      sendJson(res, 500, { ok: false, error: message });
+      sendJson(res, 400, { ok: false, error: message });
     }
   });
 
@@ -150,5 +172,5 @@ export async function startServer(port = PORT, host = HOST) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { port, host } = await startServer();
-  console.log(`Church Media Assistant (音控小哥) running at http://${host}:${port}`);
+  console.log(`Church Media Assistant (小侯弟兄) running at http://${host}:${port}`);
 }

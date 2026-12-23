@@ -2,16 +2,27 @@ let lang = 'zh'; // 'zh' | 'en'
 let latest = null;
 let wakeListening = false;
 let recognition = null;
+let lastRenderedMsgId = null;
 
 const $ = (id) => document.getElementById(id);
 
-async function postJson(url, body = {}) {
+async function apiRequest(url, method = 'POST', body = {}) {
   const res = await fetch(url, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   return res.json();
+}
+
+const postJson = (url, body = {}) => apiRequest(url, 'POST', body);
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function speakReply(text) {
@@ -23,26 +34,55 @@ function speakReply(text) {
   window.speechSynthesis.speak(utter);
 }
 
-function showCommandReply(heard, res) {
-  $('heardText').textContent =
-    lang === 'zh' ? `收到：「${heard}」` : `Heard: "${heard}"`;
-  const reply = lang === 'zh' ? res.replyZh : res.replyEn;
-  const el = $('replyText');
-  el.textContent = reply || '';
-  el.className = `transcript-reply${res.blocked ? ' blocked' : ''}`;
-  if (reply) speakReply(reply);
-}
-
-async function sendVoiceText(transcript, requireWakeWord = false) {
-  const res = await postJson('/api/voice', { transcript, requireWakeWord });
+async function sendVoiceOrChat(transcript, requireWakeWord = false, via = 'voice') {
+  const res = await postJson('/api/voice', { transcript, requireWakeWord, via });
   if (res.triggered || !requireWakeWord) {
-    showCommandReply(transcript, res);
+    const reply = lang === 'zh' ? res.replyZh : res.replyEn;
+    if (reply && via === 'voice') speakReply(reply);
   }
 }
 
 function meterPercent(db) {
-  // Map -60..0 dB to 0..100%
   return Math.max(0, Math.min(100, ((db + 60) / 60) * 100));
+}
+
+function renderChat(messages) {
+  const box = $('chatThread');
+  const shouldScroll =
+    messages.length > 0 && messages.at(-1).id !== lastRenderedMsgId;
+  lastRenderedMsgId = messages.at(-1)?.id ?? null;
+
+  box.innerHTML = messages
+    .map((m) => {
+      const time = new Date(m.at).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const who =
+        m.role === 'user'
+          ? m.via === 'voice'
+            ? lang === 'zh'
+              ? '🎙️ 你（語音）'
+              : '🎙️ You (Voice)'
+            : lang === 'zh'
+              ? '⌨️ 你'
+              : '⌨️ You'
+          : lang === 'zh'
+            ? `🤖 ${latest?.wakeWord || '小侯弟兄'}`
+            : `🤖 ${latest?.wakeWord || 'Brother Hou'}`;
+      const text = lang === 'zh' ? m.textZh : m.textEn;
+      return `
+        <div class="chat-msg ${m.role} ${m.status || ''}">
+          <div class="chat-meta">${escapeHtml(who)} · ${time}</div>
+          <div>${escapeHtml(text)}</div>
+        </div>
+      `;
+    })
+    .join('');
+
+  if (shouldScroll) {
+    box.scrollTop = box.scrollHeight;
+  }
 }
 
 function render(snap) {
@@ -55,9 +95,25 @@ function render(snap) {
   if (snap.qu.phase === 'error' || snap.qu.phase === 'disconnected')
     dot.classList.add('error');
 
+  $('appTitle').textContent =
+    lang === 'zh'
+      ? `${snap.wakeWord} · Qu-24 音控助理`
+      : `${snap.wakeWord} · Qu-24 Sound Assistant`;
+
   $('connectionMsg').textContent = `${
     snap.qu.transportKind === 'simulator' ? 'Simulator' : 'Qu-24 TCP'
   } · ${snap.qu.message}`;
+
+  // AI mode pill
+  const aiPill = $('aiModeBadge');
+  aiPill.classList.toggle('online', snap.aiOnlineHint);
+  aiPill.textContent = snap.aiOnlineHint
+    ? lang === 'zh'
+      ? '離線指令 + 線上 AI 問答'
+      : 'Offline Cmds + Online AI'
+    : lang === 'zh'
+      ? '100% 離線模式'
+      : '100% Offline Mode';
 
   // Hold & Undo
   const btnHold = $('btnHold');
@@ -76,7 +132,6 @@ function render(snap) {
     $('wakeWordInput').value = snap.wakeWord;
   }
 
-  // Enable live button for real TCP readonly mode
   $('btnEnableLive').style.display =
     snap.qu.phase === 'readonly' ? 'inline-block' : 'none';
 
@@ -89,6 +144,9 @@ function render(snap) {
   for (const btn of $('scenarioButtons').querySelectorAll('button')) {
     btn.classList.toggle('active', btn.dataset.scenario === snap.scenario);
   }
+
+  // Unified chat thread
+  renderChat(snap.messages || []);
 
   // Alerts
   const alertsEl = $('alertsList');
@@ -104,16 +162,16 @@ function render(snap) {
         const title = lang === 'zh' ? a.titleZh : a.titleEn;
         const detail = lang === 'zh' ? a.detailZh : a.detailEn;
         const acceptBtn = a.proposedAction
-          ? `<button class="btn btn-primary btn-sm" data-accept="${a.id}">${
+          ? `<button class="btn btn-primary btn-sm" data-accept="${a.id}">${escapeHtml(
               lang === 'zh'
                 ? a.proposedAction.labelZh
-                : a.proposedAction.labelEn
-            }</button>`
+                : a.proposedAction.labelEn,
+            )}</button>`
           : '';
         return `
           <div class="alert-card ${a.severity}">
-            <div class="alert-title">${title}</div>
-            <div class="alert-detail">${detail}</div>
+            <div class="alert-title">${escapeHtml(title)}</div>
+            <div class="alert-detail">${escapeHtml(detail)}</div>
             <div class="alert-actions">
               ${acceptBtn}
               <button class="btn btn-ghost btn-sm" data-dismiss="${a.id}">${
@@ -135,8 +193,8 @@ function render(snap) {
       return `
         <div class="ch-strip ${ch.muted ? 'muted' : ''}">
           <div>
-            <div class="ch-name">${label}</div>
-            <div class="ch-ids">${ch.ids.join(' + ').toUpperCase()}</div>
+            <div class="ch-name">${escapeHtml(label)}</div>
+            <div class="ch-ids">${escapeHtml(ch.ids.join(' + ').toUpperCase())}</div>
           </div>
           <div class="meter-bar">
             <div class="meter-fill" style="width:${pct.toFixed(1)}%"></div>
@@ -148,7 +206,7 @@ function render(snap) {
           <div class="ch-controls">
             <button class="btn btn-sm btn-mute ${
               ch.muted ? 'is-muted' : 'is-live'
-            }" data-mute="${ch.key}" data-next="${!ch.muted}">
+            }" data-mute="${escapeHtml(ch.key)}" data-next="${!ch.muted}">
               ${
                 ch.muted
                   ? lang === 'zh'
@@ -159,8 +217,8 @@ function render(snap) {
                     : '🔊 LIVE'
               }
             </button>
-            <button class="btn btn-sm" data-nudge="${ch.key}" data-delta="-2">-2 dB</button>
-            <button class="btn btn-sm" data-nudge="${ch.key}" data-delta="2">+2 dB</button>
+            <button class="btn btn-sm" data-nudge="${escapeHtml(ch.key)}" data-delta="-2">-2 dB</button>
+            <button class="btn btn-sm" data-nudge="${escapeHtml(ch.key)}" data-delta="2">+2 dB</button>
           </div>
         </div>
       `;
@@ -179,7 +237,7 @@ function render(snap) {
       return `
         <li class="activity-item ${item.status}">
           <div class="activity-meta">${time} · ${item.source.toUpperCase()}</div>
-          <div>${text}</div>
+          <div>${escapeHtml(text)}</div>
         </li>
       `;
     })
@@ -190,15 +248,72 @@ function updateStaticLanguage() {
   for (const el of document.querySelectorAll('[data-zh]')) {
     el.textContent = lang === 'zh' ? el.dataset.zh : el.dataset.en;
   }
-  const wake = latest?.wakeWord || '音控小哥';
+  const wake = latest?.wakeWord || '小侯弟兄';
   $('wakeListenLabel').textContent = wakeListening
     ? lang === 'zh'
-      ? `監聽中… 說「${wake} + 指令」`
+      ? `監聽中… 說「${wake} + 指令或問題」`
       : `Listening… say "${wake}"`
     : lang === 'zh'
       ? `開啟「${wake}」常駐監聽`
       : `Start "${wake}" Wake-Word Mode`;
   if (latest) render(latest);
+}
+
+// Channel Patch & Alias Editor Modal
+function addEditorRow(ch = { key: '', labelZh: '', labelEn: '', ids: [], group: 'instruments', aliases: [] }) {
+  const tr = document.createElement('tr');
+  tr.dataset.key = ch.key || '';
+  const idsText = Array.isArray(ch.ids) ? ch.ids.join(', ') : '';
+  const aliasesText = Array.isArray(ch.aliases) ? ch.aliases.join(', ') : '';
+  tr.innerHTML = `
+    <td><input type="text" class="ed-zh" value="${escapeHtml(ch.labelZh || '')}" placeholder="例：林牧師" /></td>
+    <td><input type="text" class="ed-en" value="${escapeHtml(ch.labelEn || '')}" placeholder="e.g. Pastor Lin" /></td>
+    <td><input type="text" class="ed-ids" value="${escapeHtml(idsText)}" placeholder="ch1 或 9, 10" /></td>
+    <td>
+      <select class="ed-group">
+        <option value="speech" ${ch.group === 'speech' ? 'selected' : ''}>speech (講員)</option>
+        <option value="vocals" ${ch.group === 'vocals' ? 'selected' : ''}>vocals (人聲)</option>
+        <option value="instruments" ${ch.group === 'instruments' ? 'selected' : ''}>instruments (樂器)</option>
+      </select>
+    </td>
+    <td><input type="text" class="ed-aliases" value="${escapeHtml(aliasesText)}" placeholder="牧師, 講台, pastor" /></td>
+    <td><button type="button" class="btn btn-ghost btn-sm ed-del" title="Delete">🗑️</button></td>
+  `;
+  tr.querySelector('.ed-del').addEventListener('click', () => tr.remove());
+  $('channelEditorBody').appendChild(tr);
+}
+
+function openChannelEditor() {
+  $('channelEditorError').hidden = true;
+  $('channelEditorBody').innerHTML = '';
+  const list = latest?.channelConfig || [];
+  for (const ch of list) addEditorRow(ch);
+  $('channelModal').hidden = false;
+}
+
+function closeChannelEditor() {
+  $('channelModal').hidden = true;
+}
+
+async function saveChannelEditor() {
+  const rows = [...$('channelEditorBody').querySelectorAll('tr')];
+  const channels = rows.map((tr) => ({
+    key: tr.dataset.key || '',
+    labelZh: tr.querySelector('.ed-zh').value,
+    labelEn: tr.querySelector('.ed-en').value,
+    ids: tr.querySelector('.ed-ids').value,
+    group: tr.querySelector('.ed-group').value,
+    aliases: tr.querySelector('.ed-aliases').value,
+  }));
+
+  const res = await apiRequest('/api/channels', 'PUT', { channels });
+  if (!res.ok) {
+    const errEl = $('channelEditorError');
+    errEl.textContent = res.error || 'Invalid channel configuration';
+    errEl.hidden = false;
+    return;
+  }
+  closeChannelEditor();
 }
 
 // Web Speech API (Chrome / Edge / Safari)
@@ -209,7 +324,7 @@ function getSpeechRecognition() {
 function startContinuousWakeListen() {
   const SR = getSpeechRecognition();
   if (!SR) {
-    alert('This browser does not support Web Speech API. Use Chrome/Edge or the text command bar.');
+    alert('This browser does not support Web Speech API. Use Chrome/Edge or type in the chat box.');
     return;
   }
   wakeListening = true;
@@ -224,7 +339,7 @@ function startContinuousWakeListen() {
     const last = event.results[event.results.length - 1];
     if (last && last.isFinal) {
       const transcript = last[0].transcript.trim();
-      if (transcript) void sendVoiceText(transcript, true);
+      if (transcript) void sendVoiceOrChat(transcript, true, 'voice');
     }
   };
   rec.onerror = () => {
@@ -263,7 +378,7 @@ function runSinglePushToTalk() {
   rec.interimResults = false;
   rec.onresult = (event) => {
     const transcript = event.results[0]?.[0]?.transcript?.trim();
-    if (transcript) void sendVoiceText(transcript, false);
+    if (transcript) void sendVoiceOrChat(transcript, false, 'voice');
   };
   rec.onend = () => btn.classList.remove('btn-listening');
   rec.onerror = () => btn.classList.remove('btn-listening');
@@ -291,16 +406,24 @@ $('textCmdForm').addEventListener('submit', async (e) => {
   const text = $('textCmdInput').value.trim();
   if (!text) return;
   $('textCmdInput').value = '';
-  // Strip wake word if included, or execute directly when typed
-  const wake = latest?.wakeWord || '音控小哥';
-  const hasWake = text.includes(wake);
-  await sendVoiceText(text, hasWake);
+  await sendVoiceOrChat(text, false, 'text');
 });
 
 document.querySelectorAll('.chip').forEach((chip) => {
   chip.addEventListener('click', () => {
-    void sendVoiceText(chip.dataset.cmd, true);
+    void sendVoiceOrChat(chip.dataset.cmd, false, 'text');
   });
+});
+
+$('btnOpenChannels').addEventListener('click', openChannelEditor);
+$('btnEditChannelsInline').addEventListener('click', openChannelEditor);
+$('btnCloseModal').addEventListener('click', closeChannelEditor);
+$('btnCancelModal').addEventListener('click', closeChannelEditor);
+$('btnAddChannelRow').addEventListener('click', () => addEditorRow());
+$('btnSaveChannels').addEventListener('click', saveChannelEditor);
+$('btnResetChannels').addEventListener('click', async () => {
+  await postJson('/api/channels/reset');
+  setTimeout(openChannelEditor, 120);
 });
 
 $('btnHold').addEventListener('click', async () => {
@@ -311,7 +434,8 @@ $('btnHold').addEventListener('click', async () => {
 
 $('btnUndo').addEventListener('click', async () => {
   const res = await postJson('/api/action', { action: { type: 'undo' } });
-  showCommandReply('Undo', res);
+  const reply = lang === 'zh' ? res.replyZh : res.replyEn;
+  if (reply) speakReply(reply);
 });
 
 $('btnLang').addEventListener('click', () => {
@@ -333,7 +457,8 @@ $('alertsList').addEventListener('click', async (e) => {
   const accept = e.target.closest('button[data-accept]');
   if (accept) {
     const res = await postJson('/api/alert/accept', { id: accept.dataset.accept });
-    showCommandReply('Monitor suggestion', res);
+    const reply = lang === 'zh' ? res.replyZh : res.replyEn;
+    if (reply) speakReply(reply);
     return;
   }
   const dismiss = e.target.closest('button[data-dismiss]');

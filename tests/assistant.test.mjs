@@ -1,22 +1,25 @@
 import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
 import {
   extractWakeCommand,
   parseVoiceCommand,
 } from '../src/assistant/voice-intent.ts';
+import { validateChannelMap } from '../src/assistant/channel-map.ts';
 import { AssistantEngine } from '../src/assistant/assistant-engine.ts';
 import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
 
-// 1. Wake word extraction ("音控小哥" + homophones + English fallback)
+// 1. Wake word extraction ("小侯弟兄" + homophones + English fallback)
 {
-  const r1 = extractWakeCommand('音控小哥，打開牧師麥克風');
+  const r1 = extractWakeCommand('小侯弟兄，打開牧師麥克風');
   assert.equal(r1.triggered, true);
   assert.equal(r1.commandText, '打開牧師麥克風');
 
-  const r2 = extractWakeCommand('銀控小哥 鋼琴小聲一點');
+  const r2 = extractWakeCommand('小猴弟兄 鋼琴小聲一點');
   assert.equal(r2.triggered, true);
   assert.equal(r2.commandText, '鋼琴小聲一點');
 
-  const r3 = extractWakeCommand('Hey Sound unmute pastor');
+  const r3 = extractWakeCommand('Hey Hou unmute pastor');
   assert.equal(r3.triggered, true);
   assert.equal(r3.commandText, 'unmute pastor');
 
@@ -24,7 +27,7 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
   assert.equal(r4.triggered, false);
 }
 
-// 2. Bilingual intent parsing & safety guard hard-blocks
+// 2. Bilingual intent parsing, questions, & safety guard hard-blocks
 {
   const unmute = parseVoiceCommand('打開牧師麥克風');
   assert.equal(unmute.kind, 'action');
@@ -39,6 +42,12 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
   assert.equal(nudge.decision.action.type, 'nudge_fader');
   assert.deepEqual(nudge.decision.action.ids, ['ch9', 'ch10']);
   assert.equal(nudge.decision.action.deltaDb, -2);
+
+  // Questions route to Question Hub instead of failing as unknown
+  const q1 = parseVoiceCommand('現在哪幾軌沒靜音？');
+  assert.equal(q1.kind, 'question');
+  const q2 = parseVoiceCommand('為什麼不能調 Gain？');
+  assert.equal(q2.kind, 'question');
 
   // Hard-blocked desk-only actions (CLAUDE.md safety rules)
   for (const dangerous of [
@@ -56,7 +65,38 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
   }
 }
 
-// 3. Background Balance Monitor detections
+// 3. Channel Map validation (supports shorthand numbers, blocks duplicates)
+{
+  const valid = validateChannelMap([
+    {
+      labelZh: '林牧師',
+      labelEn: 'Pastor Lin',
+      ids: '5',
+      group: 'speech',
+      aliases: '林牧師, 講台',
+    },
+    {
+      labelZh: '電鋼琴',
+      labelEn: 'Electric Piano',
+      ids: '9, 10',
+      group: 'instruments',
+      aliases: '電鋼琴, piano',
+    },
+  ]);
+  assert.deepEqual(valid[0].ids, ['ch5']);
+  assert.deepEqual(valid[1].ids, ['ch9', 'ch10']);
+
+  assert.throws(
+    () =>
+      validateChannelMap([
+        { labelZh: 'A', labelEn: 'A', ids: '1', group: 'speech', aliases: '' },
+        { labelZh: 'B', labelEn: 'B', ids: 'ch1', group: 'vocals', aliases: '' },
+      ]),
+    /assigned more than once/i,
+  );
+}
+
+// 4. Background Balance Monitor detections
 {
   const mon = new BackgroundBalanceMonitor();
   const observed = {
@@ -77,10 +117,12 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
   assert.equal(alerts[0].proposedAction?.muted, false);
 }
 
-// 4. End-to-end AssistantEngine voice -> readback -> Undo
+// 5. End-to-end AssistantEngine: wake-word, custom channel map, Q&A hub, readback, Undo
 {
-  const engine = new AssistantEngine();
+  const tmpMap = path.join(os.tmpdir(), `cma-channels-${Date.now()}.json`);
+  const engine = new AssistantEngine({ channelMapPath: tmpMap });
   await engine.initSimulator();
+  assert.equal(engine.getSnapshot().wakeWord, '小侯弟兄');
   assert.equal(engine.simulator.board.ch1.muted, true);
 
   // Ignored without wake word when requireWakeWord=true
@@ -88,22 +130,44 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
   assert.equal(ignored.triggered, false);
   assert.equal(engine.simulator.board.ch1.muted, true);
 
-  // Triggered with "音控小哥"
-  const unmuted = await engine.handleVoiceTranscript('音控小哥，打開牧師麥克風', true);
+  // Triggered with "小侯弟兄"
+  const unmuted = await engine.handleVoiceTranscript('小侯弟兄，打開牧師麥克風', true);
   assert.equal(unmuted.ok, true);
   assert.equal(engine.simulator.board.ch1.muted, false);
 
-  // Blocked Gain command does not touch mixer
-  const blocked = await engine.handleVoiceTranscript('音控小哥，把牧師的 Gain 調高', true);
-  assert.equal(blocked.ok, false);
-  assert.equal(blocked.blocked, true);
+  // Ask a live desk question via Question Hub
+  const qaLive = await engine.handleVoiceTranscript('現在哪幾軌沒靜音？', false, 'text');
+  assert.equal(qaLive.ok, true);
+  assert.equal(qaLive.kind, 'question');
+  assert.match(qaLive.replyZh, /牧師麥克風/);
 
-  // Undo restores pastor mute
-  const undone = await engine.handleVoiceTranscript('音控小哥，還原', true);
+  // Ask a booth troubleshooting question
+  const qaStream = await engine.handleVoiceTranscript('直播聲音太小怎麼辦？', false, 'text');
+  assert.equal(qaStream.ok, true);
+  assert.match(qaStream.replyZh, /Post-Fader/);
+
+  // Update channel patch & test custom alias voice command on ch5
+  await engine.updateChannelMap([
+    {
+      labelZh: '林牧師',
+      labelEn: 'Pastor Lin',
+      ids: '5',
+      group: 'speech',
+      aliases: '林牧師, 牧師',
+    },
+  ]);
+  const openCh5 = await engine.handleVoiceTranscript('小侯弟兄，打開林牧師', true);
+  assert.equal(openCh5.ok, true);
+  assert.equal(engine.simulator.board.ch5.muted, false);
+
+  // Undo restores ch5 mute
+  const undone = await engine.handleVoiceTranscript('小侯弟兄，還原', true);
   assert.equal(undone.ok, true);
-  assert.equal(engine.simulator.board.ch1.muted, true);
+  assert.equal(engine.simulator.board.ch5.muted, true);
 
   await engine.session.disconnect();
 }
 
-console.log('PASS: voice wake-word (音控小哥), safety guard, monitor, and engine tests');
+console.log(
+  'PASS: 小侯弟兄 wake-word, custom channel map, Q&A hub, safety guard, monitor, and engine tests',
+);

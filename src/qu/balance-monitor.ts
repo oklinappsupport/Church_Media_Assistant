@@ -38,6 +38,11 @@ export class BackgroundBalanceMonitor {
     this.channelMap = channelMap;
   }
 
+  setChannelMap(channelMap: ChannelTarget[]) {
+    this.channelMap = channelMap;
+    this.reset();
+  }
+
   reset() {
     this.samples = [];
     this.activeAlerts.clear();

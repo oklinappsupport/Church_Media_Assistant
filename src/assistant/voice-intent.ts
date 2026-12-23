@@ -10,16 +10,21 @@ import {
   type SafetyDecision,
 } from './safety-guard.ts';
 
+export const DEFAULT_ASSISTANT_NAME = '小侯弟兄';
+
 export const DEFAULT_WAKE_WORDS = [
+  '小侯弟兄',
+  // Common zh-TW ASR homophones / slips for "小侯弟兄"
+  '小猴弟兄',
+  '小候弟兄',
+  '小厚弟兄',
+  '小後弟兄',
+  '肖侯弟兄',
+  '小侯地兄',
+  '小侯',
+  // Legacy / English fallbacks
   '音控小哥',
-  // Common zh-TW ASR homophones / slips for "音控小哥"
-  '音空小哥',
-  '銀控小哥',
-  '音控小葛',
-  '音控小歌',
-  '因控小哥',
-  '影控小哥',
-  // English fallbacks
+  'hey hou',
   'hey sound',
   'hey booth',
 ];
@@ -31,8 +36,8 @@ export type WakeDetectionResult = {
 };
 
 /**
- * Checks whether a spoken transcript contains the wake word (e.g. "音控小哥")
- * and returns the trailing command text.
+ * Checks whether a spoken transcript contains the wake word (default: "小侯弟兄")
+ * and returns the trailing command/question text.
  */
 export function extractWakeCommand(
   transcript: string,
@@ -66,6 +71,10 @@ export type ParseIntentResult =
       decision: SafetyDecision;
     }
   | {
+      kind: 'question';
+      questionText: string;
+    }
+  | {
       kind: 'wake_only';
       replyEn: string;
       replyZh: string;
@@ -77,7 +86,7 @@ export type ParseIntentResult =
     };
 
 /**
- * Deterministic bilingual (zh-TW + English) command parser.
+ * Deterministic bilingual (zh-TW + English) command & question router.
  * Works 100% offline with zero LLM latency.
  */
 export function parseVoiceCommand(
@@ -88,18 +97,31 @@ export function parseVoiceCommand(
   if (!text) {
     return {
       kind: 'wake_only',
-      replyEn: "Yes, I'm listening.",
-      replyZh: '我在，請說。',
+      replyEn: "Yes, Brother Hou here—I'm listening.",
+      replyZh: '小侯弟兄在，請說！',
     };
   }
 
-  // 1. Check hard-blocked safety phrases first (gain, phantom, EQ, routing, mute-all)
+  // 1. Detect explicit questions FIRST if they are clearly asking "why/how/which/what"
+  //    (e.g. "為什麼不能調 Gain?" should be answered as a question, not just blocked as an attempt!)
+  const isQuestion =
+    /[?？]$/.test(text) ||
+    /^(why|how|what|which|who|where|is\s+the|are\s+the|can\s+you)\b/i.test(text) ||
+    /(為什麼|怎麼|如何|哪幾軌|哪一軌|有哪些|什麼意思|有沒有|現在幾|怎麼辦|請問|幫我查)/i.test(
+      text,
+    );
+
+  if (isQuestion) {
+    return { kind: 'question', questionText: text };
+  }
+
+  // 2. Check hard-blocked safety action requests (gain, phantom, EQ, routing, mute-all)
   const blocked = checkForbiddenText(text);
   if (blocked) {
     return { kind: 'action', decision: blocked };
   }
 
-  // 2. Undo
+  // 3. Undo
   if (/\b(undo|revert|cancel\s+last)\b|還原|復原|退回|取消剛剛|剛才那個取消/i.test(text)) {
     return {
       kind: 'action',
@@ -107,7 +129,7 @@ export function parseVoiceCommand(
     };
   }
 
-  // 3. Hold / Resume automation
+  // 4. Hold / Resume automation
   if (/\b(hold|pause|freeze|stop\s*auto)\b|暫停|先停|停止自動|凍結/i.test(text)) {
     return {
       kind: 'action',
@@ -121,7 +143,7 @@ export function parseVoiceCommand(
     };
   }
 
-  // 4. Status / balance check
+  // 5. Status / balance check
   if (/\b(status|check\s*(sound|balance|levels?)|how.*sound)\b|狀態|檢查聲音|平衡怎麼樣|現在怎麼樣/i.test(text)) {
     return {
       kind: 'action',
@@ -129,7 +151,7 @@ export function parseVoiceCommand(
     };
   }
 
-  // 5. Quick service cue modes (Sermon / Worship)
+  // 6. Quick service cue modes (Sermon / Worship)
   if (/(講道模式|切換講道|進入講道|sermon\s*mode|switch\s*to\s*sermon)/i.test(text)) {
     return {
       kind: 'action',
@@ -153,7 +175,7 @@ export function parseVoiceCommand(
     };
   }
 
-  // 6. Channel-specific commands (Mute / Unmute / Louder / Quieter)
+  // 7. Channel-specific commands (Mute / Unmute / Louder / Quieter)
   const target = findTargetByText(text, channelMap);
 
   const isUnmute =
@@ -184,11 +206,10 @@ export function parseVoiceCommand(
   }
 
   if (target && (isUp || isDown)) {
-    // Parse explicit dB amount if given (e.g. "+2 dB", "3 dB", "兩分貝")
     const numMatch =
       text.match(/(\d+(?:\.\d+)?)\s*(?:db|分貝)/i) ||
       text.match(/(?:加|減|升|降|調)\s*(\d+(?:\.\d+)?)/);
-    let magnitude = 2; // safe default nudge
+    let magnitude = 2;
     if (numMatch) {
       magnitude = Number(numMatch[1]);
     } else if (/一點點|微微|slightly|a\s*touch|a\s*bit/i.test(text)) {
@@ -208,7 +229,7 @@ export function parseVoiceCommand(
 
   return {
     kind: 'unknown',
-    replyEn: `Sorry, I didn't recognize a safe mixer command in "${text}". Try "unmute pastor", "pastor louder", or "undo".`,
-    replyZh: `抱歉，沒聽懂「${text}」。可以試試「打開牧師麥克風」、「牧師大聲一點」、「鋼琴小聲一點」或「還原」。`,
+    replyEn: `I didn't match a mixer command for "${text}". You can give a command (like "unmute pastor", "keys quieter") or ask a question (like "which channels are live?").`,
+    replyZh: `沒對應到控台指令「${text}」。你可以下指令（例如「打開牧師麥克風」、「鋼琴小聲一點」）或直接提問（例如「現在哪幾軌沒靜音？」）。`,
   };
 }

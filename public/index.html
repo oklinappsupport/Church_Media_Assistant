@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>音控小哥 · Church Media Assistant</title>
+    <title>小侯弟兄 · Church Media Assistant</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -11,11 +11,14 @@
       <div class="brand">
         <span class="brand-dot" id="statusDot"></span>
         <div>
-          <h1 id="appTitle">音控小哥 · Qu-24 語音助理</h1>
+          <h1 id="appTitle">小侯弟兄 · Qu-24 音控助理</h1>
           <div class="subtitle" id="connectionMsg">Connecting…</div>
         </div>
       </div>
       <div class="top-actions">
+        <button id="btnOpenChannels" class="btn btn-secondary">
+          ⚙️ <span data-zh="頻道設定" data-en="Channels">頻道設定</span>
+        </button>
         <button id="btnHold" class="btn btn-warn">暫停監控 (Hold)</button>
         <button id="btnUndo" class="btn btn-secondary" disabled>還原 (Undo)</button>
         <button id="btnLang" class="btn btn-ghost">EN / 繁中</button>
@@ -23,52 +26,57 @@
     </header>
 
     <main class="grid">
-      <!-- Voice Talkback Panel -->
+      <!-- Unified Talkback & Question Hub -->
       <section class="card talkback-card">
         <div class="card-head">
-          <h2 data-zh="Talkback 語音控制（音控小哥）" data-en="Talkback Voice Assistant">Talkback 語音控制（音控小哥）</h2>
-          <label class="toggle">
-            <input type="checkbox" id="chkTts" checked />
-            <span data-zh="耳機語音回覆" data-en="Voice Reply">耳機語音回覆</span>
-          </label>
+          <h2 data-zh="小侯弟兄 · 語音 Talkback 與問答中心" data-en="Brother Hou · Talkback & Question Hub">
+            小侯弟兄 · 語音 Talkback 與問答中心
+          </h2>
+          <div class="head-right">
+            <span class="mode-pill" id="aiModeBadge">離線核心</span>
+            <label class="toggle">
+              <input type="checkbox" id="chkTts" checked />
+              <span data-zh="耳機語音回覆" data-en="Voice Reply">耳機語音回覆</span>
+            </label>
+          </div>
         </div>
 
         <div class="voice-controls">
           <button id="btnWakeListen" class="btn btn-primary btn-lg">
-            🎙️ <span id="wakeListenLabel">開啟「音控小哥」常駐監聽</span>
+            🎙️ <span id="wakeListenLabel">開啟「小侯弟兄」常駐監聽</span>
           </button>
           <button id="btnPtt" class="btn btn-accent btn-lg">
-            🗣️ <span data-zh="按一下直接下指令 (PTT)" data-en="Tap to Speak (PTT)">按一下直接下指令 (PTT)</span>
+            🗣️ <span data-zh="按一下直接講 (PTT)" data-en="Tap to Speak (PTT)">按一下直接講 (PTT)</span>
           </button>
         </div>
 
         <div class="wake-row">
           <label for="wakeWordInput" data-zh="喚醒名稱：" data-en="Wake Word:">喚醒名稱：</label>
-          <input id="wakeWordInput" type="text" value="音控小哥" />
+          <input id="wakeWordInput" type="text" value="小侯弟兄" />
           <button id="btnSaveWake" class="btn btn-secondary btn-sm" data-zh="更新" data-en="Save">更新</button>
         </div>
 
-        <div class="transcript-box" id="transcriptBox">
-          <div class="transcript-heard" id="heardText">尚未收到語音指令。試著說：「音控小哥，打開牧師麥克風」</div>
-          <div class="transcript-reply" id="replyText"></div>
-        </div>
+        <!-- Unified Conversation Thread -->
+        <div class="chat-thread" id="chatThread"></div>
 
         <form id="textCmdForm" class="cmd-form">
           <input
             id="textCmdInput"
             type="text"
-            placeholder="輸入測試指令，例如：音控小哥 牧師大聲一點 / unmute pastor / 調高 Gain"
+            placeholder="輸入指令或發問，例如：打開牧師麥克風 / 現在哪幾軌沒靜音？ / 直播聲音太小怎麼辦？"
           />
           <button type="submit" class="btn btn-primary" data-zh="送出" data-en="Send">送出</button>
         </form>
 
         <div class="quick-chips">
-          <button class="chip" data-cmd="音控小哥，打開牧師麥克風">打開牧師麥克風</button>
-          <button class="chip" data-cmd="音控小哥，牧師大聲一點">牧師大聲一點 (+2 dB)</button>
-          <button class="chip" data-cmd="音控小哥，鋼琴小聲一點">鋼琴小聲一點 (-2 dB)</button>
-          <button class="chip" data-cmd="音控小哥，切換講道模式">切換講道模式</button>
-          <button class="chip" data-cmd="音控小哥，還原">還原 (Undo)</button>
-          <button class="chip chip-danger" data-cmd="音控小哥，把牧師的 Gain 調高">測試安全攔截 (Gain)</button>
+          <button class="chip" data-cmd="小侯弟兄，打開牧師麥克風">打開牧師麥克風</button>
+          <button class="chip" data-cmd="小侯弟兄，牧師大聲一點">牧師大聲一點 (+2 dB)</button>
+          <button class="chip" data-cmd="小侯弟兄，鋼琴小聲一點">鋼琴小聲一點 (-2 dB)</button>
+          <button class="chip" data-cmd="小侯弟兄，還原">還原 (Undo)</button>
+          <button class="chip chip-qa" data-cmd="現在哪幾軌沒靜音？">❓ 現在哪幾軌沒靜音？</button>
+          <button class="chip chip-qa" data-cmd="直播聲音太小怎麼辦？">❓ 直播音量檢查</button>
+          <button class="chip chip-qa" data-cmd="有回授怎麼辦？">❓ 回授處理</button>
+          <button class="chip chip-danger" data-cmd="小侯弟兄，把牧師的 Gain 調高">🛡️ 測試安全攔截 (Gain)</button>
         </div>
       </section>
 
@@ -122,7 +130,12 @@
       <section class="card mixer-card">
         <div class="card-head">
           <h2 data-zh="Qu-24 即時頻道監控與讀回" data-en="Qu-24 Live Channels (Readback Verified)">Qu-24 即時頻道監控與讀回</h2>
-          <span class="peak-badge" id="peakBadge">Peak: -60 dB</span>
+          <div class="head-right">
+            <button id="btnEditChannelsInline" class="btn btn-ghost btn-sm">
+              ⚙️ <span data-zh="編輯軌道 / 名稱" data-en="Edit Patch">編輯軌道 / 名稱</span>
+            </button>
+            <span class="peak-badge" id="peakBadge">Peak: -60 dB</span>
+          </div>
         </div>
         <div class="channel-grid" id="channelGrid"></div>
       </section>
@@ -135,6 +148,50 @@
         <ul id="activityList" class="activity-list"></ul>
       </section>
     </main>
+
+    <!-- Channel Patch & Alias Editor Modal -->
+    <div class="modal-backdrop" id="channelModal" hidden>
+      <div class="modal">
+        <div class="modal-head">
+          <h2 data-zh="頻道與名稱設定 (Qu-24 Patch)" data-en="Channel & Name Assignment (Qu-24 Patch)">
+            頻道與名稱設定 (Qu-24 Patch)
+          </h2>
+          <button id="btnCloseModal" class="btn btn-ghost btn-sm">✕</button>
+        </div>
+        <p class="modal-desc" data-zh="設定教會 Qu-24 對應軌道、名稱與語音別名（會儲存在 data/channel-map.json，儲存後立即套用到語音與監控）。" data-en="Map your church Qu-24 channels, names, and voice aliases. Saved to data/channel-map.json and applied immediately.">
+          設定教會 Qu-24 對應軌道、名稱與語音別名（會儲存在 data/channel-map.json，儲存後立即套用到語音與監控）。
+        </p>
+
+        <div id="channelEditorError" class="editor-error" hidden></div>
+
+        <div class="editor-table-wrap">
+          <table class="editor-table">
+            <thead>
+              <tr>
+                <th data-zh="中文名稱" data-en="Chinese Name">中文名稱</th>
+                <th data-zh="英文名稱" data-en="English Name">英文名稱</th>
+                <th data-zh="Qu-24 軌道 (例: 1 或 9, 10)" data-en="Qu-24 Ch (e.g. 1 or 9, 10)">Qu-24 軌道 (例: 1 或 9, 10)</th>
+                <th data-zh="分類" data-en="Group">分類</th>
+                <th data-zh="語音別名 (逗號分隔)" data-en="Voice Aliases (comma-separated)">語音別名 (逗號分隔)</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="channelEditorBody"></tbody>
+          </table>
+        </div>
+
+        <div class="modal-footer">
+          <div class="modal-footer-left">
+            <button id="btnAddChannelRow" class="btn btn-secondary btn-sm">＋ <span data-zh="新增來源" data-en="Add Source">新增來源</span></button>
+            <button id="btnResetChannels" class="btn btn-ghost btn-sm" data-zh="恢復預設" data-en="Reset Defaults">恢復預設</button>
+          </div>
+          <div class="modal-footer-right">
+            <button id="btnCancelModal" class="btn btn-ghost" data-zh="取消" data-en="Cancel">取消</button>
+            <button id="btnSaveChannels" class="btn btn-primary" data-zh="儲存並套用" data-en="Save & Apply">儲存並套用</button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <script src="/app.js"></script>
   </body>

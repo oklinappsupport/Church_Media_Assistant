@@ -10,3 +10,4 @@ models/
 recordings/
 *.pptx
 .env
+data/

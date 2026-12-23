@@ -1,13 +1,23 @@
-import { DEFAULT_CHANNEL_MAP, type ChannelTarget } from './channel-map.ts';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_CHANNEL_MAP,
+  loadChannelMap,
+  saveChannelMap,
+  validateChannelMap,
+  type ChannelTarget,
+} from './channel-map.ts';
 import {
   validateAction,
   type ApprovedAction,
 } from './safety-guard.ts';
 import {
+  DEFAULT_ASSISTANT_NAME,
   DEFAULT_WAKE_WORDS,
   extractWakeCommand,
   parseVoiceCommand,
 } from './voice-intent.ts';
+import { answerBoothQuestion } from './question-hub.ts';
 import {
   BackgroundBalanceMonitor,
   type MonitorAlert,
@@ -20,6 +30,12 @@ import {
 import { QuTcpTransport } from '../qu/qu-transport.ts';
 import { rawDb } from '../qu/qu-protocol.ts';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_CHANNEL_MAP_PATH = path.resolve(
+  __dirname,
+  '../../data/channel-map.json',
+);
+
 export type ActivityItem = {
   id: string;
   at: string;
@@ -29,9 +45,20 @@ export type ActivityItem = {
   textZh: string;
 };
 
+export type ChatMessage = {
+  id: string;
+  at: string;
+  role: 'user' | 'assistant';
+  via: 'voice' | 'text' | 'monitor';
+  status?: 'ok' | 'blocked' | 'info' | 'question' | 'error';
+  textEn: string;
+  textZh: string;
+};
+
 export type CommandResponse = {
   ok: boolean;
   blocked?: boolean;
+  kind?: 'action' | 'question' | 'wake_only' | 'unknown';
   replyEn: string;
   replyZh: string;
   action?: ApprovedAction;
@@ -43,17 +70,21 @@ export type AssistantSnapshot = {
   hold: boolean;
   monitorEnabled: boolean;
   wakeWord: string;
+  aiOnlineHint: boolean;
+  channelConfig: ChannelTarget[];
   channels: {
     key: string;
     labelEn: string;
     labelZh: string;
     group: string;
     ids: string[];
+    aliases: string[];
     muted: boolean;
     db: number | null;
     meterDb: number;
   }[];
   alerts: MonitorAlert[];
+  messages: ChatMessage[];
   activity: ActivityItem[];
 };
 
@@ -62,15 +93,30 @@ export class AssistantEngine {
   readonly tcp = new QuTcpTransport();
   readonly session: QuSession;
   readonly monitor: BackgroundBalanceMonitor;
-  readonly channelMap: ChannelTarget[] = DEFAULT_CHANNEL_MAP;
+  private channelMapPath: string;
+  channelMap: ChannelTarget[] = structuredClone(DEFAULT_CHANNEL_MAP);
 
   private hold = false;
-  private wakeWord = '音控小哥';
+  private wakeWord = DEFAULT_ASSISTANT_NAME;
   private activity: ActivityItem[] = [];
+  private messages: ChatMessage[] = [
+    {
+      id: 'welcome',
+      at: new Date().toISOString(),
+      role: 'assistant',
+      via: 'text',
+      status: 'info',
+      textEn:
+        'Hi! I am Brother Hou (小侯弟兄). Use the talkback mic or type here to control safe Qu-24 mutes/nudges or ask booth troubleshooting questions.',
+      textZh:
+        '平安！我是「小侯弟兄」。你可以用 Talkback 語音或直接在這裡打字下控台指令（靜音、±2 dB 微調、還原），也可以問我任何音控問題（例如「現在哪幾軌沒靜音？」、「直播聲音太小怎麼辦？」）。',
+    },
+  ];
   private listeners = new Set<(snapshot: AssistantSnapshot) => void>();
   private broadcastTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor() {
+  constructor(options?: { channelMapPath?: string }) {
+    this.channelMapPath = options?.channelMapPath ?? DEFAULT_CHANNEL_MAP_PATH;
     this.session = new QuSession(this.simulator);
     this.monitor = new BackgroundBalanceMonitor(this.channelMap);
 
@@ -85,6 +131,8 @@ export class AssistantEngine {
   }
 
   async initSimulator() {
+    this.channelMap = await loadChannelMap(this.channelMapPath);
+    this.monitor.setChannelMap(this.channelMap);
     await this.session.connect('simulator');
     this.session.enableLive();
     await this.session.startMeters();
@@ -128,6 +176,18 @@ export class AssistantEngine {
     this.scheduleBroadcast();
   }
 
+  private addMessage(msg: Omit<ChatMessage, 'id' | 'at'>) {
+    this.messages.push({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      at: new Date().toISOString(),
+      ...msg,
+    });
+    if (this.messages.length > 40) {
+      this.messages.splice(0, this.messages.length - 40);
+    }
+    this.scheduleBroadcast();
+  }
+
   getSnapshot(): AssistantSnapshot {
     const { observed, meters } = this.session.state;
     const channels = this.channelMap.map((ch) => {
@@ -140,6 +200,7 @@ export class AssistantEngine {
         labelZh: ch.labelZh,
         group: ch.group,
         ids: ch.ids,
+        aliases: ch.aliases,
         muted: obs?.muted ?? true,
         db: typeof obs?.raw === 'number' ? rawDb(obs.raw) : null,
         meterDb,
@@ -152,10 +213,33 @@ export class AssistantEngine {
       hold: this.hold,
       monitorEnabled: this.monitor.enabled,
       wakeWord: this.wakeWord,
+      aiOnlineHint: Boolean(process.env.ANTHROPIC_API_KEY),
+      channelConfig: this.channelMap,
       channels,
       alerts: this.monitor.getAlerts(),
+      messages: this.messages.slice(-25),
       activity: this.activity.slice(0, 20),
     };
+  }
+
+  async updateChannelMap(rawChannels: unknown, persist = true) {
+    const validated = persist
+      ? await saveChannelMap(this.channelMapPath, validateChannelMap(rawChannels))
+      : validateChannelMap(rawChannels);
+    this.channelMap = validated;
+    this.monitor.setChannelMap(validated);
+    this.addActivity(
+      'ui',
+      'ok',
+      `Saved channel patch (${validated.length} sources).`,
+      `已儲存頻道設定（共 ${validated.length} 組來源），語音與監控已同步更新。`,
+    );
+    this.scheduleBroadcast();
+    return validated;
+  }
+
+  async resetChannelMap(persist = true) {
+    return this.updateChannelMap(structuredClone(DEFAULT_CHANNEL_MAP), persist);
   }
 
   setWakeWord(word: string) {
@@ -205,7 +289,6 @@ export class AssistantEngine {
       const targetHost = (host || '').trim();
       await this.session.switchTransport(this.tcp);
       await this.session.connect(targetHost);
-      // Real hardware starts read-only until operator explicitly enables live control!
       this.addActivity(
         'system',
         'info',
@@ -247,11 +330,13 @@ export class AssistantEngine {
   async handleVoiceTranscript(
     transcript: string,
     requireWakeWord = false,
+    via: 'voice' | 'text' = 'voice',
   ): Promise<CommandResponse & { triggered: boolean }> {
-    let commandText = transcript.trim();
+    const rawText = transcript.trim();
+    let commandText = rawText;
     if (requireWakeWord) {
       const wakeWords = [this.wakeWord, ...DEFAULT_WAKE_WORDS];
-      const extracted = extractWakeCommand(transcript, wakeWords);
+      const extracted = extractWakeCommand(rawText, wakeWords);
       if (!extracted.triggered) {
         return {
           ok: false,
@@ -261,23 +346,85 @@ export class AssistantEngine {
         };
       }
       commandText = extracted.commandText;
+    } else {
+      // Even in PTT or text chat, strip leading wake word if user said/typed it
+      const extracted = extractWakeCommand(rawText, [
+        this.wakeWord,
+        ...DEFAULT_WAKE_WORDS,
+      ]);
+      if (extracted.triggered) {
+        commandText = extracted.commandText;
+      }
     }
 
+    this.addMessage({
+      role: 'user',
+      via,
+      textEn: rawText,
+      textZh: rawText,
+    });
+
     const parsed = parseVoiceCommand(commandText, this.channelMap);
+
     if (parsed.kind === 'wake_only') {
-      this.addActivity('voice', 'info', `Wake word heard`, `收到喚醒詞「${this.wakeWord}」`);
+      this.addActivity('voice', 'info', 'Wake word heard', `收到喚醒詞「${this.wakeWord}」`);
+      this.addMessage({
+        role: 'assistant',
+        via,
+        status: 'info',
+        textEn: parsed.replyEn,
+        textZh: parsed.replyZh,
+      });
       return {
         ok: true,
+        kind: 'wake_only',
         triggered: true,
         replyEn: parsed.replyEn,
         replyZh: parsed.replyZh,
       };
     }
 
+    if (parsed.kind === 'question') {
+      const qa = await answerBoothQuestion(parsed.questionText, {
+        qu: this.session.state,
+        channels: this.channelMap,
+        alerts: this.monitor.getAlerts(),
+        hold: this.hold,
+      });
+      this.addActivity(
+        via === 'voice' ? 'voice' : 'ui',
+        'info',
+        `Q&A (${qa.source}): ${parsed.questionText}`,
+        `問答 (${qa.source})：${parsed.questionText}`,
+      );
+      this.addMessage({
+        role: 'assistant',
+        via,
+        status: 'question',
+        textEn: qa.answerEn,
+        textZh: qa.answerZh,
+      });
+      return {
+        ok: true,
+        kind: 'question',
+        triggered: true,
+        replyEn: qa.answerEn,
+        replyZh: qa.answerZh,
+      };
+    }
+
     if (parsed.kind === 'unknown') {
       this.addActivity('voice', 'info', parsed.replyEn, parsed.replyZh);
+      this.addMessage({
+        role: 'assistant',
+        via,
+        status: 'info',
+        textEn: parsed.replyEn,
+        textZh: parsed.replyZh,
+      });
       return {
         ok: false,
+        kind: 'unknown',
         triggered: true,
         replyEn: parsed.replyEn,
         replyZh: parsed.replyZh,
@@ -286,22 +433,40 @@ export class AssistantEngine {
 
     if (!parsed.decision.allowed) {
       this.addActivity(
-        'voice',
+        via === 'voice' ? 'voice' : 'ui',
         'blocked',
         parsed.decision.reasonEn,
         parsed.decision.reasonZh,
       );
+      this.addMessage({
+        role: 'assistant',
+        via,
+        status: 'blocked',
+        textEn: parsed.decision.reasonEn,
+        textZh: parsed.decision.reasonZh,
+      });
       return {
         ok: false,
         blocked: true,
+        kind: 'action',
         triggered: true,
         replyEn: parsed.decision.reasonEn,
         replyZh: parsed.decision.reasonZh,
       };
     }
 
-    const res = await this.executeAction(parsed.decision.action, 'voice');
-    return { ...res, triggered: true };
+    const res = await this.executeAction(
+      parsed.decision.action,
+      via === 'voice' ? 'voice' : 'ui',
+    );
+    this.addMessage({
+      role: 'assistant',
+      via,
+      status: res.ok ? 'ok' : 'error',
+      textEn: res.replyEn,
+      textZh: res.replyZh,
+    });
+    return { ...res, kind: 'action', triggered: true };
   }
 
   async executeAction(
@@ -379,22 +544,26 @@ export class AssistantEngine {
       }
 
       if (action.type === 'scene_cue') {
-        const worshipIds = [
-          'ch2',
-          'ch3',
-          'ch4',
-          'ch9',
-          'ch10',
-          'ch11',
-          'ch13',
-          'ch14',
-        ];
+        const speechIds = this.channelMap
+          .filter((c) => c.group === 'speech')
+          .flatMap((c) => c.ids);
+        const worshipIds = this.channelMap
+          .filter((c) => c.group === 'vocals' || c.group === 'instruments')
+          .flatMap((c) => c.ids);
         if (action.cue === 'sermon') {
-          await this.session.setMute(worshipIds, true, 'Mute worship for sermon');
-          await this.session.setMute(['ch1'], false, 'Unmute pastor for sermon');
+          if (worshipIds.length) {
+            await this.session.setMute(worshipIds, true, 'Mute worship for sermon');
+          }
+          if (speechIds.length) {
+            await this.session.setMute(speechIds, false, 'Unmute speech for sermon');
+          }
         } else {
-          await this.session.setMute(['ch1'], true, 'Mute pastor for worship');
-          await this.session.setMute(worshipIds, false, 'Unmute worship team');
+          if (speechIds.length) {
+            await this.session.setMute(speechIds, true, 'Mute speech for worship');
+          }
+          if (worshipIds.length) {
+            await this.session.setMute(worshipIds, false, 'Unmute worship team');
+          }
         }
         const replyEn = `Switched to ${action.labelEn}.`;
         const replyZh = `已切換為：${action.labelZh}。`;
