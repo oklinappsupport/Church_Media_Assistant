@@ -153,36 +153,26 @@
     <div class="modal-backdrop" id="channelModal" hidden>
       <div class="modal">
         <div class="modal-head">
-          <h2 data-zh="頻道與名稱設定 (Qu-24 Patch)" data-en="Channel & Name Assignment (Qu-24 Patch)">
-            頻道與名稱設定 (Qu-24 Patch)
+          <h2 data-zh="頻道與名稱設定 (點選分配 Qu-24 軌道)" data-en="Channel Patch Editor (Click-to-Assign Qu-24)">
+            頻道與名稱設定 (點選分配 Qu-24 軌道)
           </h2>
           <button id="btnCloseModal" class="btn btn-ghost btn-sm">✕</button>
         </div>
-        <p class="modal-desc" data-zh="設定教會 Qu-24 對應軌道、名稱與語音別名（會儲存在 data/channel-map.json，儲存後立即套用到語音與監控）。" data-en="Map your church Qu-24 channels, names, and voice aliases. Saved to data/channel-map.json and applied immediately.">
-          設定教會 Qu-24 對應軌道、名稱與語音別名（會儲存在 data/channel-map.json，儲存後立即套用到語音與監控）。
+        <p class="modal-desc" data-zh="直接點選下方按鈕新增來源並勾選 Qu-24 軌道編號（立體聲直接點兩軌），不需手動輸入。儲存後立即套用到語音與監控。" data-en="Click presets to add sources and tap Qu-24 channel buttons to assign (tap two for stereo). Saved to data/channel-map.json.">
+          直接點選下方按鈕新增來源並勾選 Qu-24 軌道編號（立體聲直接點兩軌），不需手動輸入。儲存後立即套用到語音與監控。
         </p>
+
+        <div class="preset-bar">
+          <span class="preset-label" data-zh="一鍵新增：" data-en="Quick Add:">一鍵新增：</span>
+          <div id="presetButtons" class="preset-buttons"></div>
+        </div>
 
         <div id="channelEditorError" class="editor-error" hidden></div>
 
-        <div class="editor-table-wrap">
-          <table class="editor-table">
-            <thead>
-              <tr>
-                <th data-zh="中文名稱" data-en="Chinese Name">中文名稱</th>
-                <th data-zh="英文名稱" data-en="English Name">英文名稱</th>
-                <th data-zh="Qu-24 軌道 (例: 1 或 9, 10)" data-en="Qu-24 Ch (e.g. 1 or 9, 10)">Qu-24 軌道 (例: 1 或 9, 10)</th>
-                <th data-zh="分類" data-en="Group">分類</th>
-                <th data-zh="語音別名 (逗號分隔)" data-en="Voice Aliases (comma-separated)">語音別名 (逗號分隔)</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody id="channelEditorBody"></tbody>
-          </table>
-        </div>
+        <div id="channelEditorList" class="editor-cards"></div>
 
         <div class="modal-footer">
           <div class="modal-footer-left">
-            <button id="btnAddChannelRow" class="btn btn-secondary btn-sm">＋ <span data-zh="新增來源" data-en="Add Source">新增來源</span></button>
             <button id="btnResetChannels" class="btn btn-ghost btn-sm" data-zh="恢復預設" data-en="Reset Defaults">恢復預設</button>
           </div>
           <div class="modal-footer-right">

@@ -259,54 +259,199 @@ function updateStaticLanguage() {
   if (latest) render(latest);
 }
 
-// Channel Patch & Alias Editor Modal
-function addEditorRow(ch = { key: '', labelZh: '', labelEn: '', ids: [], group: 'instruments', aliases: [] }) {
-  const tr = document.createElement('tr');
-  tr.dataset.key = ch.key || '';
-  const idsText = Array.isArray(ch.ids) ? ch.ids.join(', ') : '';
-  const aliasesText = Array.isArray(ch.aliases) ? ch.aliases.join(', ') : '';
-  tr.innerHTML = `
-    <td><input type="text" class="ed-zh" value="${escapeHtml(ch.labelZh || '')}" placeholder="例：林牧師" /></td>
-    <td><input type="text" class="ed-en" value="${escapeHtml(ch.labelEn || '')}" placeholder="e.g. Pastor Lin" /></td>
-    <td><input type="text" class="ed-ids" value="${escapeHtml(idsText)}" placeholder="ch1 或 9, 10" /></td>
-    <td>
-      <select class="ed-group">
-        <option value="speech" ${ch.group === 'speech' ? 'selected' : ''}>speech (講員)</option>
-        <option value="vocals" ${ch.group === 'vocals' ? 'selected' : ''}>vocals (人聲)</option>
-        <option value="instruments" ${ch.group === 'instruments' ? 'selected' : ''}>instruments (樂器)</option>
-      </select>
-    </td>
-    <td><input type="text" class="ed-aliases" value="${escapeHtml(aliasesText)}" placeholder="牧師, 講台, pastor" /></td>
-    <td><button type="button" class="btn btn-ghost btn-sm ed-del" title="Delete">🗑️</button></td>
-  `;
-  tr.querySelector('.ed-del').addEventListener('click', () => tr.remove());
-  $('channelEditorBody').appendChild(tr);
+// Click-to-assign Channel Patch & Alias Editor Modal
+const ALL_QU_CHANNELS = [
+  ...Array.from({ length: 24 }, (_, i) => `ch${i + 1}`),
+  'st1',
+  'st2',
+  'st3',
+  'fx1',
+  'fx2',
+  'fx3',
+  'fx4',
+];
+
+const CHANNEL_PRESETS = [
+  { icon: '🎤', labelZh: '牧師麥克風', labelEn: 'Pastor Mic', group: 'speech', aliases: ['牧師', '講台', '講員', 'pastor', 'pulpit'] },
+  { icon: '🎤', labelZh: '司會 / 報告', labelEn: 'MC / Host', group: 'speech', aliases: ['司會', '主持', '報告', 'mc', 'host'] },
+  { icon: '🎙️', labelZh: '主領人聲', labelEn: 'Lead Vocal', group: 'vocals', aliases: ['主領', '領唱', '主唱', 'lead vocal', 'lead'] },
+  { icon: '🎶', labelZh: '合聲人聲', labelEn: 'Backing Vocals', group: 'vocals', aliases: ['合聲', '和聲', '配唱', 'bgv', 'vocals'] },
+  { icon: '🎹', labelZh: '鋼琴 / 鍵盤', labelEn: 'Keys / Piano', group: 'instruments', aliases: ['鋼琴', '鍵盤', '司琴', 'keys', 'piano'] },
+  { icon: '🎸', labelZh: '木吉他', labelEn: 'Acoustic Guitar', group: 'instruments', aliases: ['木吉他', '吉他', 'guitar', 'acoustic'] },
+  { icon: '⚡', labelZh: '電吉他', labelEn: 'Electric Guitar', group: 'instruments', aliases: ['電吉他', 'electric guitar', 'eg'] },
+  { icon: '🎸', labelZh: '貝斯', labelEn: 'Bass', group: 'instruments', aliases: ['貝斯', 'bass'] },
+  { icon: '🥁', labelZh: '爵士鼓', labelEn: 'Drums', group: 'instruments', aliases: ['爵士鼓', '鼓', 'drums'] },
+  { icon: '🎻', labelZh: '提琴 / 弦樂', labelEn: 'Strings / Violin', group: 'instruments', aliases: ['提琴', '小提琴', '弦樂', 'violin', 'strings'] },
+  { icon: '💻', labelZh: '電腦 / 影片音訊', labelEn: 'Media / Computer', group: 'instruments', aliases: ['電腦', '影片', '媒體', 'media', 'computer', 'playback'] },
+];
+
+let editorDraft = [];
+let openPickerIndex = null;
+
+function renderPresetButtons() {
+  const wrap = $('presetButtons');
+  wrap.innerHTML =
+    CHANNEL_PRESETS.map(
+      (p, i) =>
+        `<button type="button" class="chip" data-add-preset="${i}">${p.icon} ${escapeHtml(
+          lang === 'zh' ? p.labelZh : p.labelEn,
+        )}</button>`,
+    ).join('') +
+    `<button type="button" class="chip chip-qa" data-add-custom="1">➕ ${
+      lang === 'zh' ? '自訂來源' : 'Custom'
+    }</button>`;
+}
+
+function getChannelOwnerMap(excludeIdx) {
+  const owners = new Map();
+  editorDraft.forEach((item, idx) => {
+    if (idx === excludeIdx) return;
+    for (const id of item.ids) {
+      owners.set(id, lang === 'zh' ? item.labelZh : item.labelEn);
+    }
+  });
+  return owners;
+}
+
+function renderChannelEditor() {
+  renderPresetButtons();
+  const listEl = $('channelEditorList');
+  if (!editorDraft.length) {
+    listEl.innerHTML = `<div class="empty-state">${
+      lang === 'zh'
+        ? '尚未設定任何軌道。點擊上方「一鍵新增」按鈕加入來源。'
+        : 'No channels yet. Click a Quick Add preset above.'
+    }</div>`;
+    return;
+  }
+
+  listEl.innerHTML = editorDraft
+    .map((ch, idx) => {
+      const owners = getChannelOwnerMap(idx);
+      const isPickerOpen = openPickerIndex === idx;
+      const presetIdx = CHANNEL_PRESETS.findIndex(
+        (p) => p.labelZh === ch.labelZh || p.labelEn === ch.labelEn,
+      );
+
+      const roleOptions =
+        CHANNEL_PRESETS.map(
+          (p, pi) =>
+            `<option value="${pi}" ${pi === presetIdx ? 'selected' : ''}>${p.icon} ${escapeHtml(
+              p.labelZh,
+            )} (${escapeHtml(p.labelEn)})</option>`,
+        ).join('') +
+        `<option value="custom" ${presetIdx === -1 ? 'selected' : ''}>✏️ ${
+          lang === 'zh' ? `自訂：${ch.labelZh || '未命名'}` : `Custom: ${ch.labelEn || 'Unnamed'}`
+        }</option>`;
+
+      const pills = ch.ids.length
+        ? ch.ids
+            .map(
+              (id) =>
+                `<button type="button" class="ed-ch-pill" data-remove-ch="${idx}:${id}" title="${
+                  lang === 'zh' ? '點擊移除此軌' : 'Click to remove'
+                }">${id.toUpperCase()} ×</button>`,
+            )
+            .join('')
+        : `<span class="ed-empty-pill">${
+            lang === 'zh' ? '⚠️ 尚未選擇軌道' : '⚠️ No channel picked'
+          }</span>`;
+
+      const pickerHtml = isPickerOpen
+        ? `<div class="ed-picker-grid">
+            ${ALL_QU_CHANNELS.map((id) => {
+              const selected = ch.ids.includes(id);
+              const takenBy = owners.get(id);
+              const cls = selected ? 'selected' : takenBy ? 'taken' : '';
+              const title = takenBy
+                ? lang === 'zh'
+                  ? `已被「${takenBy}」使用`
+                  : `Assigned to ${takenBy}`
+                : id.toUpperCase();
+              return `<button type="button" class="ch-pick-btn ${cls}" data-toggle-ch="${idx}:${id}" ${
+                takenBy ? 'disabled' : ''
+              } title="${escapeHtml(title)}">${id.toUpperCase()}</button>`;
+            }).join('')}
+          </div>`
+        : '';
+
+      return `
+        <div class="ed-card" data-card-idx="${idx}">
+          <div class="ed-card-top">
+            <div class="ed-card-left">
+              <select class="ed-role-select" data-role-idx="${idx}">${roleOptions}</select>
+              <div class="ed-group-seg">
+                <button type="button" class="${ch.group === 'speech' ? 'active' : ''}" data-set-group="${idx}:speech">🎤 ${lang === 'zh' ? '講員' : 'Speech'}</button>
+                <button type="button" class="${ch.group === 'vocals' ? 'active' : ''}" data-set-group="${idx}:vocals">🎶 ${lang === 'zh' ? '人聲' : 'Vocals'}</button>
+                <button type="button" class="${ch.group === 'instruments' ? 'active' : ''}" data-set-group="${idx}:instruments">🎸 ${lang === 'zh' ? '樂器' : 'Band'}</button>
+              </div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" data-del-card="${idx}" title="Delete">🗑️</button>
+          </div>
+
+          <div class="ed-assigned-row">
+            <span class="preset-label">${lang === 'zh' ? 'Qu-24 軌道：' : 'Qu-24 Ch:'}</span>
+            ${pills}
+            <button type="button" class="btn btn-secondary btn-sm" data-open-picker="${idx}">
+              ${
+                isPickerOpen
+                  ? lang === 'zh'
+                    ? '▲ 收合軌道面板'
+                    : '▲ Hide Picker'
+                  : lang === 'zh'
+                    ? '🎛️ 點選軌道 (CH1–24)'
+                    : '🎛️ Pick Channels'
+              }
+            </button>
+          </div>
+
+          ${pickerHtml}
+
+          <details class="ed-advanced" ${presetIdx === -1 ? 'open' : ''}>
+            <summary>${lang === 'zh' ? '進階：自訂名稱 / 語音別名（選填）' : 'Advanced: Custom Name & Voice Aliases (optional)'}</summary>
+            <div class="ed-advanced-fields">
+              <label>
+                <span>${lang === 'zh' ? '中文名稱' : 'Chinese Name'}</span>
+                <input type="text" data-field="${idx}:labelZh" value="${escapeHtml(ch.labelZh)}" placeholder="例：林牧師" />
+              </label>
+              <label>
+                <span>${lang === 'zh' ? '英文名稱' : 'English Name'}</span>
+                <input type="text" data-field="${idx}:labelEn" value="${escapeHtml(ch.labelEn)}" placeholder="e.g. Pastor Lin" />
+              </label>
+              <label>
+                <span>${lang === 'zh' ? '語音別名 (逗號分隔)' : 'Voice Aliases'}</span>
+                <input type="text" data-field="${idx}:aliases" value="${escapeHtml(ch.aliases.join(', '))}" placeholder="林牧師, 牧師, pastor" />
+              </label>
+            </div>
+          </details>
+        </div>
+      `;
+    })
+    .join('');
 }
 
 function openChannelEditor() {
   $('channelEditorError').hidden = true;
-  $('channelEditorBody').innerHTML = '';
-  const list = latest?.channelConfig || [];
-  for (const ch of list) addEditorRow(ch);
+  editorDraft = (latest?.channelConfig || []).map((c) => ({
+    key: c.key || '',
+    labelZh: c.labelZh || '',
+    labelEn: c.labelEn || '',
+    ids: [...(c.ids || [])],
+    group: c.group || 'instruments',
+    aliases: [...(c.aliases || [])],
+  }));
+  openPickerIndex = null;
+  renderChannelEditor();
   $('channelModal').hidden = false;
 }
 
 function closeChannelEditor() {
   $('channelModal').hidden = true;
+  openPickerIndex = null;
 }
 
 async function saveChannelEditor() {
-  const rows = [...$('channelEditorBody').querySelectorAll('tr')];
-  const channels = rows.map((tr) => ({
-    key: tr.dataset.key || '',
-    labelZh: tr.querySelector('.ed-zh').value,
-    labelEn: tr.querySelector('.ed-en').value,
-    ids: tr.querySelector('.ed-ids').value,
-    group: tr.querySelector('.ed-group').value,
-    aliases: tr.querySelector('.ed-aliases').value,
-  }));
-
-  const res = await apiRequest('/api/channels', 'PUT', { channels });
+  const res = await apiRequest('/api/channels', 'PUT', { channels: editorDraft });
   if (!res.ok) {
     const errEl = $('channelEditorError');
     errEl.textContent = res.error || 'Invalid channel configuration';
@@ -419,11 +564,128 @@ $('btnOpenChannels').addEventListener('click', openChannelEditor);
 $('btnEditChannelsInline').addEventListener('click', openChannelEditor);
 $('btnCloseModal').addEventListener('click', closeChannelEditor);
 $('btnCancelModal').addEventListener('click', closeChannelEditor);
-$('btnAddChannelRow').addEventListener('click', () => addEditorRow());
 $('btnSaveChannels').addEventListener('click', saveChannelEditor);
 $('btnResetChannels').addEventListener('click', async () => {
   await postJson('/api/channels/reset');
   setTimeout(openChannelEditor, 120);
+});
+
+$('presetButtons').addEventListener('click', (e) => {
+  const presetBtn = e.target.closest('button[data-add-preset]');
+  if (presetBtn) {
+    const p = CHANNEL_PRESETS[Number(presetBtn.dataset.addPreset)];
+    if (!p) return;
+    editorDraft.push({
+      key: '',
+      labelZh: p.labelZh,
+      labelEn: p.labelEn,
+      ids: [],
+      group: p.group,
+      aliases: [...p.aliases],
+    });
+    openPickerIndex = editorDraft.length - 1;
+    renderChannelEditor();
+    $('channelEditorList').scrollTop = $('channelEditorList').scrollHeight;
+    return;
+  }
+  if (e.target.closest('button[data-add-custom]')) {
+    editorDraft.push({
+      key: '',
+      labelZh: '',
+      labelEn: '',
+      ids: [],
+      group: 'instruments',
+      aliases: [],
+    });
+    openPickerIndex = editorDraft.length - 1;
+    renderChannelEditor();
+    $('channelEditorList').scrollTop = $('channelEditorList').scrollHeight;
+  }
+});
+
+$('channelEditorList').addEventListener('click', (e) => {
+  const delBtn = e.target.closest('button[data-del-card]');
+  if (delBtn) {
+    const idx = Number(delBtn.dataset.delCard);
+    editorDraft.splice(idx, 1);
+    if (openPickerIndex === idx) openPickerIndex = null;
+    else if (openPickerIndex !== null && openPickerIndex > idx) openPickerIndex--;
+    renderChannelEditor();
+    return;
+  }
+
+  const grpBtn = e.target.closest('button[data-set-group]');
+  if (grpBtn) {
+    const [idxStr, group] = grpBtn.dataset.setGroup.split(':');
+    editorDraft[Number(idxStr)].group = group;
+    renderChannelEditor();
+    return;
+  }
+
+  const openBtn = e.target.closest('button[data-open-picker]');
+  if (openBtn) {
+    const idx = Number(openBtn.dataset.openPicker);
+    openPickerIndex = openPickerIndex === idx ? null : idx;
+    renderChannelEditor();
+    return;
+  }
+
+  const removePill = e.target.closest('button[data-remove-ch]');
+  if (removePill) {
+    const [idxStr, chId] = removePill.dataset.removeCh.split(':');
+    const item = editorDraft[Number(idxStr)];
+    item.ids = item.ids.filter((id) => id !== chId);
+    renderChannelEditor();
+    return;
+  }
+
+  const pickBtn = e.target.closest('button[data-toggle-ch]');
+  if (pickBtn) {
+    const [idxStr, chId] = pickBtn.dataset.toggleCh.split(':');
+    const item = editorDraft[Number(idxStr)];
+    if (item.ids.includes(chId)) {
+      item.ids = item.ids.filter((id) => id !== chId);
+    } else {
+      item.ids.push(chId);
+      item.ids.sort((a, b) => ALL_QU_CHANNELS.indexOf(a) - ALL_QU_CHANNELS.indexOf(b));
+    }
+    $('channelEditorError').hidden = true;
+    renderChannelEditor();
+  }
+});
+
+$('channelEditorList').addEventListener('change', (e) => {
+  const roleSel = e.target.closest('select[data-role-idx]');
+  if (roleSel) {
+    const idx = Number(roleSel.dataset.roleIdx);
+    const val = roleSel.value;
+    if (val !== 'custom') {
+      const p = CHANNEL_PRESETS[Number(val)];
+      if (p) {
+        editorDraft[idx].labelZh = p.labelZh;
+        editorDraft[idx].labelEn = p.labelEn;
+        editorDraft[idx].group = p.group;
+        editorDraft[idx].aliases = [...p.aliases];
+        renderChannelEditor();
+      }
+    }
+  }
+});
+
+$('channelEditorList').addEventListener('input', (e) => {
+  const inp = e.target.closest('input[data-field]');
+  if (!inp) return;
+  const [idxStr, field] = inp.dataset.field.split(':');
+  const item = editorDraft[Number(idxStr)];
+  if (!item) return;
+  if (field === 'aliases') {
+    item.aliases = inp.value
+      .split(/[,，、]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } else {
+    item[field] = inp.value;
+  }
 });
 
 $('btnHold').addEventListener('click', async () => {
