@@ -10,21 +10,20 @@ import {
   type SafetyDecision,
 } from './safety-guard.ts';
 
-export const DEFAULT_ASSISTANT_NAME = '小侯弟兄';
+export const DEFAULT_ASSISTANT_NAME = '音控執事';
 
 export const DEFAULT_WAKE_WORDS = [
-  '小侯弟兄',
-  // Common zh-TW ASR homophones / slips for "小侯弟兄"
-  '小猴弟兄',
-  '小候弟兄',
-  '小厚弟兄',
-  '小後弟兄',
-  '肖侯弟兄',
-  '小侯地兄',
-  '小侯',
-  // Legacy / English fallbacks
-  '音控小哥',
-  'hey hou',
+  '音控執事',
+  // Common zh-TW ASR homophones / slips for "音控執事"
+  '音空執事',
+  '銀控執事',
+  '音控值事',
+  '音控職事',
+  '音控指事',
+  '音控直事',
+  '因控執事',
+  // English fallbacks
+  'hey deacon',
   'hey sound',
   'hey booth',
 ];
@@ -97,8 +96,8 @@ export function parseVoiceCommand(
   if (!text) {
     return {
       kind: 'wake_only',
-      replyEn: "Yes, Brother Hou here—I'm listening.",
-      replyZh: '小侯弟兄在，請說！',
+      replyEn: "Yes, Sound Deacon here—I'm listening.",
+      replyZh: '音控執事在，請說！',
     };
   }
 

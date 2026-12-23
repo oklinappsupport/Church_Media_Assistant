@@ -9,17 +9,17 @@ import { validateChannelMap } from '../src/assistant/channel-map.ts';
 import { AssistantEngine } from '../src/assistant/assistant-engine.ts';
 import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
 
-// 1. Wake word extraction ("小侯弟兄" + homophones + English fallback)
+// 1. Wake word extraction ("音控執事" + homophones + English fallback)
 {
-  const r1 = extractWakeCommand('小侯弟兄，打開牧師麥克風');
+  const r1 = extractWakeCommand('音控執事，打開牧師麥克風');
   assert.equal(r1.triggered, true);
   assert.equal(r1.commandText, '打開牧師麥克風');
 
-  const r2 = extractWakeCommand('小猴弟兄 鋼琴小聲一點');
+  const r2 = extractWakeCommand('銀控執事 鋼琴小聲一點');
   assert.equal(r2.triggered, true);
   assert.equal(r2.commandText, '鋼琴小聲一點');
 
-  const r3 = extractWakeCommand('Hey Hou unmute pastor');
+  const r3 = extractWakeCommand('Hey Deacon unmute pastor');
   assert.equal(r3.triggered, true);
   assert.equal(r3.commandText, 'unmute pastor');
 
@@ -122,7 +122,7 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
   const tmpMap = path.join(os.tmpdir(), `cma-channels-${Date.now()}.json`);
   const engine = new AssistantEngine({ channelMapPath: tmpMap });
   await engine.initSimulator();
-  assert.equal(engine.getSnapshot().wakeWord, '小侯弟兄');
+  assert.equal(engine.getSnapshot().wakeWord, '音控執事');
   assert.equal(engine.simulator.board.ch1.muted, true);
 
   // Ignored without wake word when requireWakeWord=true
@@ -130,8 +130,8 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
   assert.equal(ignored.triggered, false);
   assert.equal(engine.simulator.board.ch1.muted, true);
 
-  // Triggered with "小侯弟兄"
-  const unmuted = await engine.handleVoiceTranscript('小侯弟兄，打開牧師麥克風', true);
+  // Triggered with "音控執事"
+  const unmuted = await engine.handleVoiceTranscript('音控執事，打開牧師麥克風', true);
   assert.equal(unmuted.ok, true);
   assert.equal(engine.simulator.board.ch1.muted, false);
 
@@ -156,12 +156,12 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
       aliases: '林牧師, 牧師',
     },
   ]);
-  const openCh5 = await engine.handleVoiceTranscript('小侯弟兄，打開林牧師', true);
+  const openCh5 = await engine.handleVoiceTranscript('音控執事，打開林牧師', true);
   assert.equal(openCh5.ok, true);
   assert.equal(engine.simulator.board.ch5.muted, false);
 
   // Undo restores ch5 mute
-  const undone = await engine.handleVoiceTranscript('小侯弟兄，還原', true);
+  const undone = await engine.handleVoiceTranscript('音控執事，還原', true);
   assert.equal(undone.ok, true);
   assert.equal(engine.simulator.board.ch5.muted, true);
 
@@ -169,5 +169,5 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
 }
 
 console.log(
-  'PASS: 小侯弟兄 wake-word, custom channel map, Q&A hub, safety guard, monitor, and engine tests',
+  'PASS: 音控執事 wake-word, custom channel map, Q&A hub, safety guard, monitor, and engine tests',
 );

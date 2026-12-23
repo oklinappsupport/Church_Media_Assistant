@@ -68,8 +68,8 @@ function renderChat(messages) {
               ? '⌨️ 你'
               : '⌨️ You'
           : lang === 'zh'
-            ? `🤖 ${latest?.wakeWord || '小侯弟兄'}`
-            : `🤖 ${latest?.wakeWord || 'Brother Hou'}`;
+            ? `🤖 ${latest?.wakeWord || '音控執事'}`
+            : `🤖 ${latest?.wakeWord || 'Sound Deacon'}`;
       const text = lang === 'zh' ? m.textZh : m.textEn;
       return `
         <div class="chat-msg ${m.role} ${m.status || ''}">
@@ -248,7 +248,7 @@ function updateStaticLanguage() {
   for (const el of document.querySelectorAll('[data-zh]')) {
     el.textContent = lang === 'zh' ? el.dataset.zh : el.dataset.en;
   }
-  const wake = latest?.wakeWord || '小侯弟兄';
+  const wake = latest?.wakeWord || '音控執事';
   $('wakeListenLabel').textContent = wakeListening
     ? lang === 'zh'
       ? `監聽中… 說「${wake} + 指令或問題」`

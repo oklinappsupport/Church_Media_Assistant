@@ -107,9 +107,9 @@ export class AssistantEngine {
       via: 'text',
       status: 'info',
       textEn:
-        'Hi! I am Brother Hou (小侯弟兄). Use the talkback mic or type here to control safe Qu-24 mutes/nudges or ask booth troubleshooting questions.',
+        'Hi! I am the Sound Deacon (音控執事). Use the talkback mic or type here to control safe Qu-24 mutes/nudges or ask booth troubleshooting questions.',
       textZh:
-        '平安！我是「小侯弟兄」。你可以用 Talkback 語音或直接在這裡打字下控台指令（靜音、±2 dB 微調、還原），也可以問我任何音控問題（例如「現在哪幾軌沒靜音？」、「直播聲音太小怎麼辦？」）。',
+        '平安！我是「音控執事」。你可以用 Talkback 語音或直接在這裡打字下控台指令（靜音、±2 dB 微調、還原），也可以問我任何音控問題（例如「現在哪幾軌沒靜音？」、「直播聲音太小怎麼辦？」）。',
     },
   ];
   private listeners = new Set<(snapshot: AssistantSnapshot) => void>();

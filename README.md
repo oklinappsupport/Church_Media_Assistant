@@ -1,4 +1,4 @@
-# Church Media Assistant (小侯弟兄)
+# Church Media Assistant (音控執事)
 
 A Mac-based assistant that helps run a Sunday worship service while a human supervises. It is designed to drive:
 - the **Allen & Heath Qu-24** mixer (MIDI over TCP, port `51325`);
@@ -6,12 +6,12 @@ A Mac-based assistant that helps run a Sunday worship service while a human supe
 - OBS scenes;
 - QLC+ lighting.
 
-The supervisor watches and uses **Go / Hold / Back**, voice talkback + question hub (**「小侯弟兄」**), and background balance suggestions from a browser on the Mac mini or a phone/iPad on church Wi-Fi.
+The supervisor watches and uses **Go / Hold / Back**, voice talkback + question hub (**「音控執事」**), and background balance suggestions from a browser on the Mac mini or a phone/iPad on church Wi-Fi.
 
 - Design and build order: [docs/SERVICE_AUTOPILOT_PLAN.md](docs/SERVICE_AUTOPILOT_PLAN.md)
 - Safety rules & notes: [CLAUDE.md](CLAUDE.md)
 
-**Status:** Qu-24 protocol ported + **「小侯弟兄」** local web app (byte-level Qu-24 simulator, real Qu-24 TCP `51325`, editable Channel Patch & Alias Editor, unified Voice Talkback + Question Hub, safety guard, and background balance monitor).
+**Status:** Qu-24 protocol ported + **「音控執事」** local web app (byte-level Qu-24 simulator, real Qu-24 TCP `51325`, editable Channel Patch & Alias Editor, unified Voice Talkback + Question Hub, safety guard, and background balance monitor).
 
 This project replaces the earlier Android app ([Qu-24_Simple_Sound](https://github.com/oscarkflin/Qu-24_Simple_Sound)) and reuses its tested Qu-24 protocol and readback-safety logic.
 
@@ -62,21 +62,21 @@ Click **⚙️ 頻道設定 (Channels)** in the top bar to assign your church's 
 5. **Supervised mute test (Step 1 gate):**
    - Pick an unused/safe input channel (or test outside of service).
    - Click **啟用實體控制 (Enable Live Control)**.
-   - Toggle mute once from the UI or say **「小侯弟兄，打開牧師麥克風」** and confirm the physical Qu-24 mute LED changes **and** the UI logs readback confirmation.
-   - Click **還原 (Undo)** (or say **「小侯弟兄，還原」**) and confirm the channel returns to its previous state.
-6. **Verify safety blocks:** try saying or typing **「小侯弟兄，把牧師的 Gain 調高」** or **「全部靜音」** — confirm it is blocked and never touches the desk.
+   - Toggle mute once from the UI or say **「音控執事，打開牧師麥克風」** and confirm the physical Qu-24 mute LED changes **and** the UI logs readback confirmation.
+   - Click **還原 (Undo)** (or say **「音控執事，還原」**) and confirm the channel returns to its previous state.
+6. **Verify safety blocks:** try saying or typing **「音控執事，把牧師的 Gain 調高」** or **「全部靜音」** — confirm it is blocked and never touches the desk.
 
 ---
 
-## 「小侯弟兄」 Voice Commands & Question Hub
+## 「音控執事」 Voice Commands & Question Hub
 
-Use **開啟「小侯弟兄」常駐監聽** (wake-word), **PTT**, or type directly in the unified chat hub:
+Use **開啟「音控執事」常駐監聽** (wake-word), **PTT**, or type directly in the unified chat hub:
 - **Commands:**
-  - `小侯弟兄，打開牧師麥克風` / `Hey Hou unmute pastor`
-  - `小侯弟兄，牧師大聲一點` / `pastor louder` (+2 dB)
-  - `小侯弟兄，鋼琴小聲一點` / `keys quieter` (-2 dB)
-  - `小侯弟兄，切換講道模式` / `switch to sermon mode`
-  - `小侯弟兄，暫停` (Hold) / `小侯弟兄，還原` (Undo)
+  - `音控執事，打開牧師麥克風` / `Hey Deacon unmute pastor`
+  - `音控執事，牧師大聲一點` / `pastor louder` (+2 dB)
+  - `音控執事，鋼琴小聲一點` / `keys quieter` (-2 dB)
+  - `音控執事，切換講道模式` / `switch to sermon mode`
+  - `音控執事，暫停` (Hold) / `音控執事，還原` (Undo)
 - **Questions (works 100% offline, optional Claude Haiku when online):**
   - `現在哪幾軌沒靜音？` / `which channels are live?`
   - `目前有什麼異常？` / `any alerts?`

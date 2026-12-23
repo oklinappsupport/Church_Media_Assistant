@@ -172,5 +172,5 @@ export async function startServer(port = PORT, host = HOST) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { port, host } = await startServer();
-  console.log(`Church Media Assistant (小侯弟兄) running at http://${host}:${port}`);
+  console.log(`Church Media Assistant (音控執事) running at http://${host}:${port}`);
 }

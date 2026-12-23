@@ -115,7 +115,7 @@ export async function answerBoothQuestion(
       answerEn:
         'By church safety policy (CLAUDE.md), preamp Gain, +48V phantom power, EQ, routing, scene recall, Main LR master, and Mute All are human-only on the Qu-24 desk. AI only performs readback-verified mutes and bounded ±2 dB fader nudges with Undo.',
       answerZh:
-        '依照教會安全規範（CLAUDE.md），前級 Gain、+48V 幻象電源、EQ、路由、場景載入、總輸出與「全部靜音」都只能由人工在 Qu-24 控台操作；小侯弟兄只執行經過讀回確認的單軌靜音與 ±2 dB 微調（並支援一鍵還原）。',
+        '依照教會安全規範（CLAUDE.md），前級 Gain、+48V 幻象電源、EQ、路由、場景載入、總輸出與「全部靜音」都只能由人工在 Qu-24 控台操作；音控執事只執行經過讀回確認的單軌靜音與 ±2 dB 微調（並支援一鍵還原）。',
     };
   }
 
@@ -187,7 +187,7 @@ async function askHaikuReadOnly(
       model: 'claude-3-5-haiku-latest',
       max_tokens: 300,
       system:
-        'You are 小侯弟兄, a calm, concise bilingual (Traditional Chinese & English) church sound booth assistant for an Allen & Heath Qu-24 mixer. Answer in the same language as the user. Never claim you modified Gain, EQ, +48V, routing, scene recall, or Main LR—those are human-only on the desk. Keep answers practical and short for a live volunteer.',
+        'You are 音控執事 (Sound Deacon), a calm, concise bilingual (Traditional Chinese & English) church sound booth assistant for an Allen & Heath Qu-24 mixer. Answer in the same language as the user. Never claim you modified Gain, EQ, +48V, routing, scene recall, or Main LR—those are human-only on the desk. Keep answers practical and short for a live volunteer.',
       messages: [
         {
           role: 'user',
