@@ -51,12 +51,23 @@ Click **⚙️ 頻道設定 (Channels)** in the top bar to assign your church's 
 
 ---
 
-## Testing at Church (Real Qu-24 Manual Procedure)
+## Testing at Church (MacBook + Qu-24 Network & USB-B)
 
 > **Important:** The Qu-24 allows **only one TCP MIDI control client at a time** (port `51325`). Close Qu-Pad / Qu-You or disconnect other MIDI clients before connecting.
 
-1. Start the server on the Mac mini (`npm start`) and open **http://127.0.0.1:3456**.
-2. Open **⚙️ 頻道設定** and match the channel numbers to your Qu-24 patch.
+### A. Wiring (Target Setup)
+1. **Control (MIDI + Meters):** Connect the MacBook to the Qu-24 network (Wi-Fi or Ethernet) so it can reach the Qu-24 IP on TCP port `51325`.
+   - *(Tip: to keep internet for Chrome voice recognition / OBS at the same time, use church Wi-Fi + a USB-to-Ethernet adapter to the Qu-24, or vice versa, with the Qu-24 interface's Router/Gateway field left blank.)*
+2. **Audio (Booth/Room Mic → MacBook via Qu-24 USB-B):**
+   - Plug the booth/room XLR mic into a spare Qu-24 input (e.g. `CH24`).
+   - On the Qu-24, **unassign that channel from Main LR and Livestream (Mix 9–10)** so voice commands never leak to the sanctuary or stream.
+   - Connect a **USB-B cable** from the Qu-24 to the MacBook (class-compliant on macOS, no driver needed).
+   - On the Qu-24, go to **Setup → I/O Patch → USB Audio** and route that booth mic channel to **USB 1 (and/or 2)** (browsers listen to channels 1–2 of the macOS input device).
+   - On macOS, open **System Settings → Sound → Input** and select **Qu-24**.
+
+### B. Step-by-Step Verification
+1. Start the server on the MacBook (`npm start`) and open **http://127.0.0.1:3456**.
+2. Open **⚙️ 頻道設定** and tap the Qu-24 channel buttons to match your church's patch.
 3. Open the **「切換至實體 Qu-24 控台連線 (TCP 51325)」** drawer, enter the Qu-24 IPv4 address (e.g. `192.168.1.24`), and click **連線 Qu-24**.
 4. **Verify read-only sync first:** confirm the status bar shows `Qu-24 synced (31/31 channels)` and that live channel mutes/faders match the physical desk. No writes are sent on connect.
 5. **Supervised mute test (Step 1 gate):**
