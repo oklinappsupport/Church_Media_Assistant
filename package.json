@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node --experimental-strip-types src/server.ts",
-    "test": "node --experimental-strip-types tests/qu-protocol.test.mjs && node --experimental-strip-types tests/assistant.test.mjs"
+    "test": "node --experimental-strip-types tests/qu-protocol.test.mjs && node --experimental-strip-types tests/assistant.test.mjs",
+    "check:hardware": "node --experimental-strip-types scripts/check-church-hardware.mjs"
   }
 }

@@ -13,6 +13,7 @@ export type FixtureChannelOffsets = {
   w?: number;
   pan?: number;
   tilt?: number;
+  zoom?: number;
 };
 
 export type FixtureValues = {
@@ -21,8 +22,9 @@ export type FixtureValues = {
   g: number; // 0..255
   b: number; // 0..255
   w: number; // 0..255
-  pan: number; // 0..255 (128 = center)
-  tilt: number; // 0..255 (128 = center)
+  pan: number; // 0..255 (0..540 deg, 128 = center)
+  tilt: number; // 0..255 (0..270 deg, 128 = center)
+  zoom: number; // 0..255 (0 = narrow spot, 255 = wide wash)
 };
 
 export type LightFixtureConfig = {
@@ -137,7 +139,7 @@ export const DEFAULT_FIXTURES: LightFixtureConfig[] = [
     y: 80,
     dmxStart: 1,
     offsets: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 },
-    values: { dimmer: 75, r: 255, g: 220, b: 170, w: 200, pan: 128, tilt: 128 },
+    values: { dimmer: 75, r: 255, g: 220, b: 170, w: 200, pan: 128, tilt: 128, zoom: 128 },
   },
   {
     id: 'colorado-2',
@@ -148,7 +150,7 @@ export const DEFAULT_FIXTURES: LightFixtureConfig[] = [
     y: 80,
     dmxStart: 11,
     offsets: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 },
-    values: { dimmer: 75, r: 255, g: 220, b: 170, w: 200, pan: 128, tilt: 128 },
+    values: { dimmer: 75, r: 255, g: 220, b: 170, w: 200, pan: 128, tilt: 128, zoom: 128 },
   },
   // 4x Washers (Back / Stage Wash — snapped to 5% grid)
   {
@@ -160,7 +162,7 @@ export const DEFAULT_FIXTURES: LightFixtureConfig[] = [
     y: 20,
     dmxStart: 21,
     offsets: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 },
-    values: { dimmer: 80, r: 50, g: 100, b: 255, w: 0, pan: 128, tilt: 128 },
+    values: { dimmer: 80, r: 50, g: 100, b: 255, w: 0, pan: 128, tilt: 128, zoom: 128 },
   },
   {
     id: 'washer-2',
@@ -171,7 +173,7 @@ export const DEFAULT_FIXTURES: LightFixtureConfig[] = [
     y: 20,
     dmxStart: 31,
     offsets: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 },
-    values: { dimmer: 80, r: 50, g: 100, b: 255, w: 0, pan: 128, tilt: 128 },
+    values: { dimmer: 80, r: 50, g: 100, b: 255, w: 0, pan: 128, tilt: 128, zoom: 128 },
   },
   {
     id: 'washer-3',
@@ -182,7 +184,7 @@ export const DEFAULT_FIXTURES: LightFixtureConfig[] = [
     y: 20,
     dmxStart: 41,
     offsets: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 },
-    values: { dimmer: 80, r: 50, g: 100, b: 255, w: 0, pan: 128, tilt: 128 },
+    values: { dimmer: 80, r: 50, g: 100, b: 255, w: 0, pan: 128, tilt: 128, zoom: 128 },
   },
   {
     id: 'washer-4',
@@ -193,7 +195,7 @@ export const DEFAULT_FIXTURES: LightFixtureConfig[] = [
     y: 20,
     dmxStart: 51,
     offsets: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 },
-    values: { dimmer: 80, r: 50, g: 100, b: 255, w: 0, pan: 128, tilt: 128 },
+    values: { dimmer: 80, r: 50, g: 100, b: 255, w: 0, pan: 128, tilt: 128, zoom: 128 },
   },
   // 4x Moving Heads (Mid/Back Truss — snapped to 5% grid)
   {
@@ -204,8 +206,8 @@ export const DEFAULT_FIXTURES: LightFixtureConfig[] = [
     x: 15,
     y: 45,
     dmxStart: 61,
-    offsets: { pan: 0, tilt: 1, dimmer: 2, r: 3, g: 4, b: 5, w: 6 },
-    values: { dimmer: 70, r: 165, g: 70, b: 255, w: 0, pan: 145, tilt: 150 },
+    offsets: { pan: 0, tilt: 1, dimmer: 2, r: 3, g: 4, b: 5, w: 6, zoom: 7 },
+    values: { dimmer: 70, r: 165, g: 70, b: 255, w: 0, pan: 145, tilt: 150, zoom: 110 },
   },
   {
     id: 'mover-2',
@@ -215,8 +217,8 @@ export const DEFAULT_FIXTURES: LightFixtureConfig[] = [
     x: 35,
     y: 45,
     dmxStart: 81,
-    offsets: { pan: 0, tilt: 1, dimmer: 2, r: 3, g: 4, b: 5, w: 6 },
-    values: { dimmer: 70, r: 165, g: 70, b: 255, w: 0, pan: 135, tilt: 150 },
+    offsets: { pan: 0, tilt: 1, dimmer: 2, r: 3, g: 4, b: 5, w: 6, zoom: 7 },
+    values: { dimmer: 70, r: 165, g: 70, b: 255, w: 0, pan: 135, tilt: 150, zoom: 110 },
   },
   {
     id: 'mover-3',
@@ -226,8 +228,8 @@ export const DEFAULT_FIXTURES: LightFixtureConfig[] = [
     x: 65,
     y: 45,
     dmxStart: 101,
-    offsets: { pan: 0, tilt: 1, dimmer: 2, r: 3, g: 4, b: 5, w: 6 },
-    values: { dimmer: 70, r: 165, g: 70, b: 255, w: 0, pan: 120, tilt: 150 },
+    offsets: { pan: 0, tilt: 1, dimmer: 2, r: 3, g: 4, b: 5, w: 6, zoom: 7 },
+    values: { dimmer: 70, r: 165, g: 70, b: 255, w: 0, pan: 120, tilt: 150, zoom: 110 },
   },
   {
     id: 'mover-4',
@@ -237,8 +239,8 @@ export const DEFAULT_FIXTURES: LightFixtureConfig[] = [
     x: 85,
     y: 45,
     dmxStart: 121,
-    offsets: { pan: 0, tilt: 1, dimmer: 2, r: 3, g: 4, b: 5, w: 6 },
-    values: { dimmer: 70, r: 165, g: 70, b: 255, w: 0, pan: 110, tilt: 150 },
+    offsets: { pan: 0, tilt: 1, dimmer: 2, r: 3, g: 4, b: 5, w: 6, zoom: 7 },
+    values: { dimmer: 70, r: 165, g: 70, b: 255, w: 0, pan: 110, tilt: 150, zoom: 110 },
   },
 ];
 
@@ -496,6 +498,39 @@ export class QlcLightingController {
         fx.values.tilt = clamp(patch.tilt, 0, 255);
         this.sendDmxChannel(fx.dmxStart, fx.offsets.tilt, fx.values.tilt);
       }
+      if (typeof patch.zoom === 'number' && fx.type === 'moving_head') {
+        fx.values.zoom = clamp(patch.zoom, 0, 255);
+        this.sendDmxChannel(fx.dmxStart, fx.offsets.zoom, fx.values.zoom);
+      }
+      updated.push(fx);
+    }
+    this.publish();
+    return updated;
+  }
+
+  /**
+   * Aim one or more Moving Heads onto a single stage focal point (targetX, targetY in 0..100%).
+   * Computes each fixture's individual Pan & Tilt from its floor-plan position to the target spot.
+   */
+  async aimMoversAtPoint(fixtureIds: string[], targetX: number, targetY: number) {
+    const updated: LightFixtureConfig[] = [];
+    for (const id of fixtureIds) {
+      const fx = this.state.fixtures.find(
+        (f) => f.id === id && f.type === 'moving_head',
+      );
+      if (!fx) continue;
+      const dx = targetX - fx.x; // -100..+100 (right is positive)
+      const dy = targetY - fx.y; // -100..+100 (toward audience/front is positive)
+      // Angle relative to straight-forward (+Y): -90..+90 deg maps into Pan 64..192 around center 128
+      const angleRad = Math.atan2(dx, Math.max(8, Math.abs(dy)));
+      const angleDeg = (angleRad * 180) / Math.PI;
+      const pan = clamp(128 + (angleDeg / 90) * 64, 0, 255);
+      // Forward/backward distance maps to Tilt (128 = straight down/center, higher = forward toward pulpit)
+      const tilt = clamp(128 + (dy / 65) * 90, 20, 235);
+      fx.values.pan = pan;
+      fx.values.tilt = tilt;
+      this.sendDmxChannel(fx.dmxStart, fx.offsets.pan, pan);
+      this.sendDmxChannel(fx.dmxStart, fx.offsets.tilt, tilt);
       updated.push(fx);
     }
     this.publish();
@@ -540,7 +575,7 @@ export class QlcLightingController {
     }
     if (patch.offsets && typeof patch.offsets === 'object') {
       const nextOffsets: FixtureChannelOffsets = { ...fx.offsets };
-      for (const k of ['dimmer', 'r', 'g', 'b', 'w', 'pan', 'tilt'] as const) {
+      for (const k of ['dimmer', 'r', 'g', 'b', 'w', 'pan', 'tilt', 'zoom'] as const) {
         const val = patch.offsets[k];
         if (val === undefined || val === null || Number.isNaN(Number(val))) {
           continue;

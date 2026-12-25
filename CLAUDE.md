@@ -34,5 +34,16 @@ Cloud sessions can't reach the booth. Anything touching the Qu-24, PowerPoint, O
 - a short manual test procedure for the real hardware at church;
 - a diagnostic log that can be brought back for analysis.
 
+### First-thing check when running Gemini / Antigravity on the MacBook at church
+Before touching live controls, run the read-only hardware check script first (zero mixer writes):
+```bash
+npm run check:hardware -- --qu <QU24_IP> --qlc <QLC_HOST>
+```
+This verifies:
+1. **Qu-24 USB-B audio** is detected by macOS (`system_profiler SPAudioDataType`) with input/output channels visible;
+2. **Qu-24 TCP MIDI (port 51325)** responds with valid firmware and completes a full 31/31 channel read-only sync;
+3. **QLC+ WebSocket (port 9999)** is reachable and lists its configured Functions.
+Results are saved to `logs/reports/hardware-check-*.json` for GitHub push-back. See `docs/CHURCH_TEST_GUIDE.md`.
+
 ## Language
 The team is bilingual (English / Traditional Chinese). Lyrics may be Chinese, English or mixed. Operator-facing UI text should support both.

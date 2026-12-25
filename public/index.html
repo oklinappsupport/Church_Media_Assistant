@@ -16,12 +16,6 @@
         </div>
       </div>
       <div class="top-actions">
-        <button id="btnOpenChannels" class="btn btn-secondary">
-          ⚙️ <span data-zh="頻道設定" data-en="Channels">頻道設定</span>
-        </button>
-        <button id="btnOpenLighting" class="btn btn-secondary">
-          💡 <span data-zh="燈光設定" data-en="Lighting">燈光設定</span>
-        </button>
         <button id="btnHold" class="btn btn-warn">暫停監控 (Hold)</button>
         <button id="btnUndo" class="btn btn-secondary" disabled>還原 (Undo)</button>
         <button id="btnLang" class="btn btn-ghost">EN / 繁中</button>
@@ -163,12 +157,19 @@
         <div class="card-head">
           <h2 data-zh="Qu-24 即時頻道監控與讀回" data-en="Qu-24 Live Channels (Readback Verified)">Qu-24 即時頻道監控與讀回</h2>
           <div class="head-right">
-            <button id="btnEditChannelsInline" class="btn btn-ghost btn-sm">
-              ⚙️ <span data-zh="編輯軌道 / 名稱" data-en="Edit Patch">編輯軌道 / 名稱</span>
+            <button id="btnSaveSundayPreset" class="btn btn-secondary btn-sm">
+              💾 <span data-zh="存為主日預設" data-en="Save Sunday Default">存為主日預設</span>
+            </button>
+            <button id="btnLoadSundayPreset" class="btn btn-primary btn-sm" disabled>
+              ▶️ <span data-zh="載入主日預設" data-en="Load Sunday Default">載入主日預設</span>
+            </button>
+            <button id="btnEditChannelsInline" class="btn btn-secondary btn-sm">
+              ⚙️ <span data-zh="頻道與軌道設定" data-en="Channel Patch">頻道與軌道設定</span>
             </button>
             <span class="peak-badge" id="peakBadge">Peak: -60 dB</span>
           </div>
         </div>
+        <div class="subtitle" id="presetStatusText">尚未儲存主日預設（到教會調好音後按「存為主日預設」）</div>
         <div class="channel-grid" id="channelGrid"></div>
       </section>
 
@@ -224,8 +225,12 @@
           </h2>
           <div class="head-right">
             <label class="toggle">
+              <input type="checkbox" id="chkAimOnStage" />
+              <span data-zh="🎯 點擊舞台定焦 (控制選取的搖頭燈)" data-en="🎯 Click Stage to Aim Movers">🎯 點擊舞台定焦 (控制選取的搖頭燈)</span>
+            </label>
+            <label class="toggle">
               <input type="checkbox" id="chkDragLayout" />
-              <span data-zh="🖐️ 拖曳調整燈具位置" data-en="🖐️ Drag to Reposition">🖐️ 拖曳調整燈具位置</span>
+              <span data-zh="🖐️ 拖曳調整燈位" data-en="🖐️ Drag Layout">🖐️ 拖曳調整燈位</span>
             </label>
             <button id="btnResetFixtures" class="btn btn-ghost btn-sm" data-zh="重設預設燈位" data-en="Reset Layout">重設預設燈位</button>
           </div>
@@ -243,6 +248,8 @@
         <div id="stageFloorPlan" class="stage-floorplan">
           <div id="snapGuideX" class="snap-guide-x"></div>
           <div id="snapGuideY" class="snap-guide-y"></div>
+          <div id="aimTargetDot" class="aim-target-dot" hidden>🎯</div>
+          <div id="floorPlanBeams" class="floorplan-beams"></div>
           <div class="stage-zone stage-back-wall">後牆 / 十字架背景 (Back Wall)</div>
           <div class="stage-zone stage-worship-area">敬拜團區 (Worship Area)</div>
           <div class="stage-zone stage-pulpit">講台 (Pulpit)</div>

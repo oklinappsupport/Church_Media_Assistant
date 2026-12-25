@@ -239,17 +239,38 @@ function render(snap) {
       .join('');
   }
 
+  // Sunday Default preset status
+  const presetBtn = $('btnLoadSundayPreset');
+  if (presetBtn) presetBtn.disabled = !snap.sundayPreset;
+  if ($('presetStatusText')) {
+    $('presetStatusText').textContent = snap.sundayPreset
+      ? lang === 'zh'
+        ? `已存主日預設：${snap.sundayPreset.name}（儲存於 ${new Date(snap.sundayPreset.savedAt).toLocaleString()}）`
+        : `Sunday Default saved: ${snap.sundayPreset.name} (${new Date(snap.sundayPreset.savedAt).toLocaleString()})`
+      : lang === 'zh'
+        ? '尚未儲存主日預設（到教會調好音後按「存為主日預設」）'
+        : 'No Sunday Default saved yet. Tune on the desk, then click Save Sunday Default.';
+  }
+
   // Channels
   $('channelGrid').innerHTML = snap.channels
     .map((ch) => {
       const label = lang === 'zh' ? ch.labelZh : ch.labelEn;
       const dbText = ch.db === null ? '--' : `${ch.db.toFixed(1)} dB`;
       const pct = meterPercent(ch.meterDb);
+      const presetEntry = snap.sundayPreset?.channels?.[ch.ids[0]];
+      const targetTag =
+        presetEntry && typeof presetEntry.db === 'number'
+          ? `<div class="target-db-tag">${
+              lang === 'zh' ? '主日目標' : 'Target'
+            }: ${presetEntry.db.toFixed(1)} dB</div>`
+          : '';
       return `
         <div class="ch-strip ${ch.muted ? 'muted' : ''}">
           <div>
             <div class="ch-name">${escapeHtml(label)}</div>
             <div class="ch-ids">${escapeHtml(ch.ids.join(' + ').toUpperCase())}</div>
+            ${targetTag}
           </div>
           <div class="meter-bar">
             <div class="meter-fill" style="width:${pct.toFixed(1)}%"></div>
@@ -666,7 +687,39 @@ function fixtureCssColor(v) {
 
 function renderFloorPlan(fixtures) {
   const wrap = $('floorPlanFixtures');
+  const beamsWrap = $('floorPlanBeams');
   if (!wrap || draggingFixtureId) return; // Never clobber DOM during active drag!
+
+  // Render glowing floor spots & beam rays for Moving Heads so you see where light lands
+  if (beamsWrap) {
+    const spots = [];
+    const lines = [];
+    for (const fx of fixtures) {
+      if (fx.type !== 'moving_head' || fx.values.dimmer <= 0) continue;
+      const color = fixtureCssColor(fx.values);
+      const angleDeg = ((fx.values.pan - 128) / 128) * 75;
+      const rad = (angleDeg * Math.PI) / 180;
+      const reach = 12 + ((fx.values.tilt - 20) / 235) * 42;
+      const spotX = Math.max(4, Math.min(96, fx.x + Math.sin(rad) * reach));
+      const spotY = Math.max(6, Math.min(94, fx.y + Math.cos(rad) * reach));
+      const zoomVal = fx.values.zoom ?? 110;
+      const spotSize = Math.round(28 + (zoomVal / 255) * 78);
+      const spotOpacity = (0.14 + (fx.values.dimmer / 100) * 0.34).toFixed(2);
+      spots.push(
+        `<div class="beam-spot" style="left:${spotX.toFixed(1)}%;top:${spotY.toFixed(1)}%;width:${spotSize}px;height:${spotSize}px;background:${color};opacity:${spotOpacity}"></div>`,
+      );
+      lines.push(
+        `<line x1="${fx.x}" y1="${fx.y}" x2="${spotX.toFixed(1)}" y2="${spotY.toFixed(1)}" stroke="${color}" stroke-opacity="0.35" stroke-width="${(0.5 + (zoomVal / 255) * 1.4).toFixed(1)}" />`,
+      );
+    }
+    beamsWrap.innerHTML = `
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%">
+        ${lines.join('')}
+      </svg>
+      ${spots.join('')}
+    `;
+  }
+
   wrap.innerHTML = fixtures
     .map((fx) => {
       const selected = selectedFixtureIds.has(fx.id);
@@ -677,20 +730,11 @@ function renderFloorPlan(fixtures) {
         fx.type === 'colorado' ? '🔆' : fx.type === 'washer' ? '🎨' : '🔦';
       const label = lang === 'zh' ? fx.nameZh : fx.nameEn;
 
-      // Moving head beam indicator based on Pan (0..255 -> -75..+75 deg) & Tilt
-      let beamHtml = '';
-      if (fx.type === 'moving_head' && fx.values.dimmer > 0) {
-        const angle = ((fx.values.pan - 128) / 128) * 75;
-        const len = 24 + (fx.values.tilt / 255) * 32;
-        beamHtml = `<div class="fx-beam" style="background:${color};height:${len.toFixed(0)}px;transform:rotate(${angle.toFixed(1)}deg)"></div>`;
-      }
-
       return `
         <div class="fx-node type-${fx.type} ${selected ? 'selected' : ''}"
              data-fx-id="${escapeHtml(fx.id)}"
              style="left:${fx.x}%;top:${fx.y}%">
           <div class="fx-disc" style="background:${color};opacity:${opacity.toFixed(2)};box-shadow:0 0 ${glow}px ${color}">
-            ${beamHtml}
             <span>${icon}</span>
           </div>
           <div class="fx-label">${escapeHtml(label)} · ${fx.values.dimmer}%</div>
@@ -747,16 +791,25 @@ function renderFixtureInspector(fixtures) {
     `;
   }).join('');
 
+  const panDeg = Math.round((first.values.pan / 255) * 540);
+  const tiltDeg = Math.round((first.values.tilt / 255) * 270);
+  const zoomVal = first.values.zoom ?? 110;
+  const zoomPct = Math.round((zoomVal / 255) * 100);
+
   const xyHtml = hasMover
     ? `
       <div class="insp-section">
         <div class="insp-head">
-          <span>🔦 ${lang === 'zh' ? 'Moving Head 搖頭定位 (Pan / Tilt)' : 'Moving Head XY Pad (Pan / Tilt)'}</span>
-          <span class="subtitle">Pan ${first.values.pan} · Tilt ${first.values.tilt}</span>
+          <span>🔦 ${lang === 'zh' ? 'Moving Head 方向 (Pan 左右 / Tilt 上下)' : 'Moving Head Pan / Tilt'}</span>
+          <span class="subtitle">Pan ${first.values.pan} (${panDeg}°) · Tilt ${first.values.tilt} (${tiltDeg}°)</span>
         </div>
         <div class="xy-pad-wrap">
-          <div id="moverXyPad" class="xy-pad">
-            <div class="xy-dot" style="left:${((first.values.pan / 255) * 100).toFixed(1)}%;top:${((first.values.tilt / 255) * 100).toFixed(1)}%"></div>
+          <div>
+            <div class="xy-axis-label">↑ ${lang === 'zh' ? '抬頭 / 往後牆 (Tilt 0)' : 'Up / Back (Tilt 0)'}</div>
+            <div id="moverXyPad" class="xy-pad">
+              <div class="xy-dot" style="left:${((first.values.pan / 255) * 100).toFixed(1)}%;top:${((first.values.tilt / 255) * 100).toFixed(1)}%"></div>
+            </div>
+            <div class="xy-axis-label">← ${lang === 'zh' ? '左轉 Pan 0–540° 右轉' : 'Left Pan 0–540° Right'} →</div>
           </div>
           <div class="xy-presets">
             <button type="button" class="btn btn-sm" data-xy-preset="128,175">🎤 ${lang === 'zh' ? '照講台 (Pulpit)' : 'Aim Pulpit'}</button>
@@ -767,6 +820,23 @@ function renderFixtureInspector(fixtures) {
           </div>
         </div>
       </div>
+
+      <div class="insp-section">
+        <div class="insp-head">
+          <span>🔍 ${lang === 'zh' ? '光束縮放 (Zoom：聚光 ↔ 廣角散光)' : 'Beam Zoom (Spot ↔ Wash)'}</span>
+          <span>${zoomPct}% (DMX ${zoomVal})</span>
+        </div>
+        <div class="slider-row">
+          <span>${lang === 'zh' ? '聚光' : 'Spot'}</span>
+          <input type="range" min="0" max="255" value="${zoomVal}" data-fx-slider="zoom" />
+          <span>${lang === 'zh' ? '廣角' : 'Wide'}</span>
+        </div>
+        <div class="quick-chips">
+          <button type="button" class="chip" data-fx-zoom="38">🎯 ${lang === 'zh' ? '聚光 15%' : 'Spot 15%'}</button>
+          <button type="button" class="chip" data-fx-zoom="128">⚖️ ${lang === 'zh' ? '標準 50%' : 'Medium 50%'}</button>
+          <button type="button" class="chip" data-fx-zoom="230">🌊 ${lang === 'zh' ? '廣角洗光 90%' : 'Wide Wash 90%'}</button>
+        </div>
+      </div>
     `
     : '';
 
@@ -774,7 +844,7 @@ function renderFixtureInspector(fixtures) {
     selected.length === 1
       ? `
         <details class="ed-advanced">
-          <summary>⚙️ ${lang === 'zh' ? 'DMX 位址與通道偏移設定（連 QLC+ 時使用）' : 'DMX Start Address & Channel Offsets'}</summary>
+          <summary>⚙️ ${lang === 'zh' ? 'DMX 位址與通道偏移設定（對照 QLC+ Fixture 設定）' : 'DMX Start Address & Channel Offsets (match QLC+)'}</summary>
           <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
             <div class="dmx-grid">
               <label><span>DMX Start</span><input id="dmxStartInp" type="number" min="1" max="512" value="${first.dmxStart}" /></label>
@@ -786,7 +856,8 @@ function renderFixtureInspector(fixtures) {
               ${
                 first.type === 'moving_head'
                   ? `<label><span>Pan +</span><input id="dmxOffPan" type="number" min="0" max="32" value="${first.offsets.pan ?? ''}" /></label>
-                     <label><span>Tilt +</span><input id="dmxOffTilt" type="number" min="0" max="32" value="${first.offsets.tilt ?? ''}" /></label>`
+                     <label><span>Tilt +</span><input id="dmxOffTilt" type="number" min="0" max="32" value="${first.offsets.tilt ?? ''}" /></label>
+                     <label><span>Zoom +</span><input id="dmxOffZoom" type="number" min="0" max="32" value="${first.offsets.zoom ?? ''}" /></label>`
                   : ''
               }
             </div>
@@ -950,8 +1021,15 @@ document.querySelectorAll('.chip').forEach((chip) => {
   });
 });
 
-$('btnOpenChannels').addEventListener('click', openChannelEditor);
 $('btnEditChannelsInline').addEventListener('click', openChannelEditor);
+$('btnSaveSundayPreset').addEventListener('click', async () => {
+  const res = await postJson('/api/preset/save', { name: 'Sunday Default' });
+  if (!res.ok) alert(res.error || 'Failed to save Sunday Default');
+});
+$('btnLoadSundayPreset').addEventListener('click', async () => {
+  const res = await postJson('/api/preset/load');
+  if (!res.ok && res.replyZh) alert(lang === 'zh' ? res.replyZh : res.replyEn);
+});
 $('btnCloseModal').addEventListener('click', closeChannelEditor);
 $('btnCancelModal').addEventListener('click', closeChannelEditor);
 $('btnSaveChannels').addEventListener('click', saveChannelEditor);
@@ -1239,7 +1317,6 @@ $('btnConnectQlcSim').addEventListener('click', () => {
   void postJson('/api/lighting/connect', { mode: 'simulator' });
 });
 
-$('btnOpenLighting').addEventListener('click', openLightingEditor);
 $('btnEditLightingInline').addEventListener('click', openLightingEditor);
 $('btnCloseLightModal').addEventListener('click', closeLightingEditor);
 $('btnCancelLightModal').addEventListener('click', closeLightingEditor);
@@ -1342,11 +1419,49 @@ $('btnResetFixtures').addEventListener('click', async () => {
 });
 
 $('chkDragLayout').addEventListener('change', (e) => {
+  if (e.target.checked) {
+    $('chkAimOnStage').checked = false;
+    $('stageFloorPlan').classList.remove('aim-mode');
+  }
   $('stageFloorPlan').classList.toggle('drag-mode', e.target.checked);
 });
 
-// Floor Plan click-to-select & smooth snap-to-grid drag-to-reposition
+$('chkAimOnStage').addEventListener('change', (e) => {
+  if (e.target.checked) {
+    $('chkDragLayout').checked = false;
+    $('stageFloorPlan').classList.remove('drag-mode');
+    // Auto-select all 4 Moving Heads if none are currently selected
+    const fixtures = latest?.lighting?.fixtures || [];
+    const hasMoverSelected = fixtures.some(
+      (f) => f.type === 'moving_head' && selectedFixtureIds.has(f.id),
+    );
+    if (!hasMoverSelected) {
+      selectedFixtureIds = new Set(
+        fixtures.filter((f) => f.type === 'moving_head').map((f) => f.id),
+      );
+      renderFloorPlan(fixtures);
+      renderFixtureInspector(fixtures);
+    }
+  } else {
+    $('aimTargetDot').hidden = true;
+  }
+  $('stageFloorPlan').classList.toggle('aim-mode', e.target.checked);
+});
+
+// Floor Plan click-to-select, click-to-aim movers, & smooth snap-to-grid drag
 $('stageFloorPlan').addEventListener('pointerdown', (e) => {
+  if ($('chkAimOnStage').checked) {
+    const rect = $('stageFloorPlan').getBoundingClientRect();
+    const x = Math.max(4, Math.min(96, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(6, Math.min(94, ((e.clientY - rect.top) / rect.height) * 100));
+    const dot = $('aimTargetDot');
+    dot.hidden = false;
+    dot.style.left = `${x.toFixed(1)}%`;
+    dot.style.top = `${y.toFixed(1)}%`;
+    const ids = [...selectedFixtureIds];
+    void postJson('/api/lighting/fixtures/aim', { ids, x, y });
+    return;
+  }
   const node = e.target.closest('.fx-node');
   if (!node) return;
   const fxId = node.dataset.fxId;
@@ -1452,6 +1567,11 @@ $('inspectorBody').addEventListener('click', async (e) => {
     sendSelectedFixtureValues({ dimmer: Number(dimBtn.dataset.fxDim) });
     return;
   }
+  const zoomBtn = e.target.closest('button[data-fx-zoom]');
+  if (zoomBtn) {
+    sendSelectedFixtureValues({ zoom: Number(zoomBtn.dataset.fxZoom) });
+    return;
+  }
   const colorBtn = e.target.closest('button[data-fx-color]');
   if (colorBtn) {
     const p = FIXTURE_COLOR_PRESETS[Number(colorBtn.dataset.fxColor)];
@@ -1484,6 +1604,7 @@ $('inspectorBody').addEventListener('click', async (e) => {
           w: numOrUndef('dmxOffW'),
           pan: numOrUndef('dmxOffPan'),
           tilt: numOrUndef('dmxOffTilt'),
+          zoom: numOrUndef('dmxOffZoom'),
         },
       },
     });

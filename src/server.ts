@@ -222,6 +222,30 @@ export async function startServer(port = PORT, host = HOST) {
         return sendJson(res, 200, { ok: true, fixtures });
       }
 
+      if (req.method === 'POST' && url.pathname === '/api/lighting/fixtures/aim') {
+        const body = await readJson(req);
+        const ids = Array.isArray(body.ids) ? body.ids.map(String) : [];
+        const updated = await engine.lighting.aimMoversAtPoint(
+          ids,
+          Number(body.x ?? 50),
+          Number(body.y ?? 70),
+        );
+        return sendJson(res, 200, { ok: true, updated });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/preset/save') {
+        const body = await readJson(req);
+        const preset = await engine.saveSundayPreset(
+          typeof body.name === 'string' ? body.name : 'Sunday Default',
+        );
+        return sendJson(res, 200, { ok: true, preset });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/preset/load') {
+        const result = await engine.loadSundayPreset();
+        return sendJson(res, 200, result);
+      }
+
       // Static files from public/
       const reqPath = url.pathname === '/' ? '/index.html' : url.pathname;
       const safePath = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');

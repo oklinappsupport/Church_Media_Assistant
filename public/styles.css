@@ -927,6 +927,48 @@ select {
   border-color: rgba(59, 130, 246, 0.65);
 }
 
+.stage-floorplan.aim-mode {
+  cursor: crosshair;
+  border-color: rgba(16, 185, 129, 0.75);
+}
+
+.floorplan-beams {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.beam-spot {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  filter: blur(8px);
+  transition: left 0.08s linear, top 0.08s linear, width 0.1s linear, height 0.1s linear;
+}
+
+.aim-target-dot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 1.15rem;
+  z-index: 15;
+  pointer-events: none;
+  text-shadow: 0 0 10px rgba(16, 185, 129, 0.9);
+}
+
+.target-db-tag {
+  font-size: 0.7rem;
+  color: #93c5fd;
+}
+
+.xy-axis-label {
+  font-size: 0.7rem;
+  color: var(--muted);
+  text-align: center;
+  margin-top: 4px;
+}
+
 .snap-guide-x,
 .snap-guide-y {
   position: absolute;

@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -44,6 +45,10 @@ const DEFAULT_LIGHTING_CONFIG_PATH = path.resolve(
   __dirname,
   '../../data/lighting-config.json',
 );
+const DEFAULT_SUNDAY_PRESET_PATH = path.resolve(
+  __dirname,
+  '../../data/sunday-default.json',
+);
 const DEFAULT_LOGS_DIR = path.resolve(__dirname, '../../logs');
 
 export type ActivityItem = {
@@ -74,6 +79,12 @@ export type CommandResponse = {
   action?: ApprovedAction;
 };
 
+export type SundaySoundPreset = {
+  savedAt: string;
+  name: string;
+  channels: Record<string, { muted: boolean; raw: number | null; db: number | null }>;
+};
+
 export type AssistantSnapshot = {
   qu: QuSessionState;
   scenario: SimScenario;
@@ -82,6 +93,7 @@ export type AssistantSnapshot = {
   wakeWord: string;
   aiOnlineHint: boolean;
   channelConfig: ChannelTarget[];
+  sundayPreset: SundaySoundPreset | null;
   channels: {
     key: string;
     labelEn: string;
@@ -111,6 +123,8 @@ export class AssistantEngine {
   readonly lighting: QlcLightingController;
   readonly logger: SessionLogger;
   private channelMapPath: string;
+  private sundayPresetPath: string;
+  private sundayPreset: SundaySoundPreset | null = null;
   private lastMeterLogAt = 0;
   channelMap: ChannelTarget[] = structuredClone(DEFAULT_CHANNEL_MAP);
 
@@ -136,10 +150,13 @@ export class AssistantEngine {
   constructor(options?: {
     channelMapPath?: string;
     lightingConfigPath?: string;
+    sundayPresetPath?: string;
     logsDir?: string;
     persistLogs?: boolean;
   }) {
     this.channelMapPath = options?.channelMapPath ?? DEFAULT_CHANNEL_MAP_PATH;
+    this.sundayPresetPath =
+      options?.sundayPresetPath ?? DEFAULT_SUNDAY_PRESET_PATH;
     this.logger = new SessionLogger(options?.logsDir ?? DEFAULT_LOGS_DIR, {
       persist: options?.persistLogs ?? true,
     });
@@ -190,6 +207,13 @@ export class AssistantEngine {
   async initSimulator() {
     this.channelMap = await loadChannelMap(this.channelMapPath);
     this.monitor.setChannelMap(this.channelMap);
+    try {
+      this.sundayPreset = JSON.parse(
+        await fs.readFile(this.sundayPresetPath, 'utf8'),
+      ) as SundaySoundPreset;
+    } catch {
+      this.sundayPreset = null;
+    }
     await this.lighting.init();
     await this.session.connect('simulator');
     this.session.enableLive();
@@ -289,6 +313,7 @@ export class AssistantEngine {
       wakeWord: this.wakeWord,
       aiOnlineHint: Boolean(process.env.ANTHROPIC_API_KEY),
       channelConfig: this.channelMap,
+      sundayPreset: this.sundayPreset,
       channels,
       alerts: this.monitor.getAlerts(),
       lighting: this.lighting.state,
@@ -331,6 +356,74 @@ export class AssistantEngine {
 
   async resetChannelMap(persist = true) {
     return this.updateChannelMap(structuredClone(DEFAULT_CHANNEL_MAP), persist);
+  }
+
+  /**
+   * Saves current Qu-24 mutes & fader dB positions as the church's Sunday Default Preset.
+   */
+  async saveSundayPreset(name = 'Sunday Default') {
+    const channels: SundaySoundPreset['channels'] = {};
+    for (const ch of this.channelMap) {
+      for (const id of ch.ids) {
+        const obs = this.session.state.observed[id];
+        if (!obs) continue;
+        channels[id] = {
+          muted: Boolean(obs.muted),
+          raw: typeof obs.raw === 'number' ? obs.raw : null,
+          db: typeof obs.raw === 'number' ? rawDb(obs.raw) : null,
+        };
+      }
+    }
+    const preset: SundaySoundPreset = {
+      savedAt: new Date().toISOString(),
+      name: name.trim() || 'Sunday Default',
+      channels,
+    };
+    this.sundayPreset = preset;
+    await fs.mkdir(path.dirname(this.sundayPresetPath), { recursive: true });
+    await fs.writeFile(
+      this.sundayPresetPath,
+      JSON.stringify(preset, null, 2) + '\n',
+      'utf8',
+    );
+    this.addActivity(
+      'ui',
+      'ok',
+      `Saved Sunday Default preset (${Object.keys(channels).length} channels).`,
+      `已儲存「主日預設音控設定」（共 ${Object.keys(channels).length} 軌，含靜音與目標 dB）。`,
+    );
+    this.scheduleBroadcast();
+    return preset;
+  }
+
+  /**
+   * Safely loads the Sunday Default preset's mute states via readback-verified QuSession.
+   * Never blindly slams physical faders; instead shows target dB markers on each strip.
+   */
+  async loadSundayPreset(): Promise<CommandResponse> {
+    if (!this.sundayPreset) {
+      return {
+        ok: false,
+        replyEn: 'No Sunday Default preset saved yet.',
+        replyZh: '尚未儲存主日預設設定，請先在控台調好後點「存為主日預設」。',
+      };
+    }
+    const toMute: string[] = [];
+    const toUnmute: string[] = [];
+    for (const [id, target] of Object.entries(this.sundayPreset.channels)) {
+      if (target.muted) toMute.push(id);
+      else toUnmute.push(id);
+    }
+    if (toMute.length) {
+      await this.session.setMute(toMute, true, 'Sunday Default: mute inactive');
+    }
+    if (toUnmute.length) {
+      await this.session.setMute(toUnmute, false, 'Sunday Default: unmute active');
+    }
+    const replyEn = `Loaded Sunday Default mutes (${this.sundayPreset.name}). Check target dB tags on each strip.`;
+    const replyZh = `已套用「${this.sundayPreset.name}」主日預設靜音狀態！推桿目標 dB 已標註於各軌卡片（基於安全不自動大幅拉動實體推桿）。`;
+    this.addActivity('ui', 'ok', replyEn, replyZh);
+    return { ok: true, replyEn, replyZh };
   }
 
   setWakeWord(word: string) {

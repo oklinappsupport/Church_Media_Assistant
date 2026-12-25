@@ -121,10 +121,12 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
 {
   const tmpMap = path.join(os.tmpdir(), `cma-channels-${Date.now()}.json`);
   const tmpLight = path.join(os.tmpdir(), `cma-lights-${Date.now()}.json`);
+  const tmpPreset = path.join(os.tmpdir(), `cma-sunday-${Date.now()}.json`);
   const tmpLogs = path.join(os.tmpdir(), `cma-logs-${Date.now()}`);
   const engine = new AssistantEngine({
     channelMapPath: tmpMap,
     lightingConfigPath: tmpLight,
+    sundayPresetPath: tmpPreset,
     logsDir: tmpLogs,
   });
   await engine.initSimulator();
@@ -168,20 +170,39 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
   assert.equal(engine.simulator.board.ch2.muted, true);
   assert.equal(engine.lighting.state.activeSceneKey, 'sermon');
 
-  // 10-fixture Floor Plan controls (2 COLORado + 4 Washer + 4 Moving Head)
+  // 10-fixture Floor Plan controls (2 COLORado + 4 Washer + 4 Moving Head) + Zoom + Aim Point
   assert.equal(engine.lighting.state.fixtures.length, 10);
   await engine.lighting.updateFixtureValues(['mover-1', 'mover-2'], {
     dimmer: 85,
     pan: 160,
     tilt: 170,
+    zoom: 220,
   });
   const m1 = engine.lighting.state.fixtures.find((f) => f.id === 'mover-1');
   assert.equal(m1.values.dimmer, 85);
   assert.equal(m1.values.pan, 160);
+  assert.equal(m1.values.zoom, 220);
+
+  await engine.lighting.aimMoversAtPoint(['mover-1', 'mover-4'], 50, 75);
+  const m1After = engine.lighting.state.fixtures.find((f) => f.id === 'mover-1');
+  const m4After = engine.lighting.state.fixtures.find((f) => f.id === 'mover-4');
+  // mover-1 (left side) pans right (>128), mover-4 (right side) pans left (<128) toward center pulpit
+  assert.ok(m1After.values.pan > 128);
+  assert.ok(m4After.values.pan < 128);
+
   await engine.lighting.updateFixtureConfig('colorado-1', { x: 22, y: 80, dmxStart: 15 });
   const c1 = engine.lighting.state.fixtures.find((f) => f.id === 'colorado-1');
   assert.equal(c1.dmxStart, 15);
   assert.equal(c1.x, 22);
+
+  // Sunday Default sound preset save & load
+  const savedPreset = await engine.saveSundayPreset('Sunday Service');
+  assert.equal(savedPreset.channels.ch1.muted, false);
+  await engine.session.setMute(['ch1'], true, 'Mute pastor temporarily');
+  assert.equal(engine.simulator.board.ch1.muted, true);
+  const loaded = await engine.loadSundayPreset();
+  assert.equal(loaded.ok, true);
+  assert.equal(engine.simulator.board.ch1.muted, false);
 
   // Update channel patch & test custom alias voice command on ch5
   await engine.updateChannelMap([
