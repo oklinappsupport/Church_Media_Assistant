@@ -16,7 +16,7 @@ export function scrub(value: unknown): string {
     .replace(/https?:\/\/[^\s)]+/g, '[url]')
     .replace(/(?:[A-Za-z]:\\|\/Users\/|\/home\/)[^\n\r\s]+/g, '[path]')
     .replace(
-      /(token|password|authorization|secret|api[_-]?key|sk-ant-[^\s]+)/gi,
+      /(token|password|authorization|secret|api[_-]?key|sk-ant-[^\s]+|AIza[A-Za-z0-9_-]+|AQ\.[A-Za-z0-9._-]+)/gi,
       '[redacted]',
     );
 }

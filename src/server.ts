@@ -8,6 +8,21 @@ import type { SimScenario } from './qu/qu-simulator.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, '../public');
+const ENV_PATH = path.resolve(__dirname, '../.env');
+
+// Load local git-ignored .env if present (for GEMINI_API_KEY / OLLAMA_MODEL / ANTHROPIC_API_KEY)
+try {
+  const envText = await fs.readFile(ENV_PATH, 'utf8');
+  for (const line of envText.split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    if (m && !process.env[m[1]]) {
+      process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
+    }
+  }
+} catch {
+  // No .env file — runs cleanly in offline mode
+}
+
 const PORT = Number(process.env.PORT || 3456);
 const HOST = process.env.HOST || '127.0.0.1';
 

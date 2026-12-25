@@ -13,13 +13,22 @@ export type QuestionContext = {
 export type QuestionAnswer = {
   answerEn: string;
   answerZh: string;
-  source: 'offline-diagnostics' | 'offline-runbook' | 'llm';
+  source:
+    | 'offline-diagnostics'
+    | 'offline-runbook'
+    | 'offline-tone-advisor'
+    | 'gemini'
+    | 'ollama'
+    | 'claude';
 };
 
 /**
- * Answers booth & mixer questions 100% offline using live Qu-24 state + church booth runbook.
- * If ANTHROPIC_API_KEY is configured and online, falls back to Claude Haiku (read-only advisory)
- * for open-ended questions not covered by the built-in runbook.
+ * Answers booth, tone/EQ, and mixer questions.
+ * Priority:
+ *  1) Live deterministic desk queries (which channels are live, active alerts)
+ *  2) Online/local LLM when configured (GEMINI_API_KEY -> OLLAMA_MODEL -> ANTHROPIC_API_KEY)
+ *     so nuanced tone questions ("鋼琴高音刺耳", "女生聲音偏扁", "主領 ch10 要厚一點") get rich Qu-24 coaching!
+ *  3) Offline built-in Qu-24 PEQ/Tone Advisor + Church Booth Runbook (100% offline fallback).
  */
 export async function answerBoothQuestion(
   question: string,
@@ -27,7 +36,7 @@ export async function answerBoothQuestion(
 ): Promise<QuestionAnswer> {
   const q = question.trim();
 
-  // 1. Live desk query: which channels are unmuted / live?
+  // 1. Instant live desk diagnostics (always deterministic & exact)
   if (/(哪幾軌|哪一軌|開著|沒靜音|開啟|unmuted|live\s+channels|which\s+channels)/i.test(q)) {
     const live = ctx.channels.filter((ch) =>
       ch.ids.some((id) => ctx.qu.observed[id]?.muted === false),
@@ -43,16 +52,10 @@ export async function answerBoothQuestion(
       };
     }
     const liveZh = live
-      .map((c) => {
-        const db = getFaderDbText(ctx, c.ids[0]);
-        return `${c.labelZh}(${c.ids.join('+').toUpperCase()}, ${db})`;
-      })
+      .map((c) => `${c.labelZh}(${c.ids.join('+').toUpperCase()}, ${getFaderDbText(ctx, c.ids[0])})`)
       .join('、');
     const liveEn = live
-      .map((c) => {
-        const db = getFaderDbText(ctx, c.ids[0]);
-        return `${c.labelEn} (${c.ids.join('+').toUpperCase()}, ${db})`;
-      })
+      .map((c) => `${c.labelEn} (${c.ids.join('+').toUpperCase()}, ${getFaderDbText(ctx, c.ids[0])})`)
       .join(', ');
     return {
       source: 'offline-diagnostics',
@@ -61,8 +64,7 @@ export async function answerBoothQuestion(
     };
   }
 
-  // 2. Live desk query: alerts / balance / status
-  if (/(警告|異常|提醒|平衡|狀態|alert|problem|issue|wrong|balance|status)/i.test(q)) {
+  if (/(警告|異常|提醒|平衡|狀態|alert|problem|issue|wrong|balance|status)/i.test(q) && !/(刺耳|扁|厚|悶|糊)/i.test(q)) {
     if (!ctx.alerts.length) {
       return {
         source: 'offline-diagnostics',
@@ -77,7 +79,57 @@ export async function answerBoothQuestion(
     };
   }
 
-  // 3. Runbook: Livestream / OBS / Mix 9-10 post-fader
+  // 2. Try configured LLM first for nuanced sound engineering / tone / EQ coaching
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (geminiKey) {
+    const reply = await askGeminiReadOnly(q, ctx, geminiKey);
+    if (reply) return { source: 'gemini', answerEn: reply, answerZh: reply };
+  }
+
+  const ollamaModel = process.env.OLLAMA_MODEL?.trim();
+  if (ollamaModel) {
+    const reply = await askOllamaReadOnly(q, ctx, ollamaModel);
+    if (reply) return { source: 'ollama', answerEn: reply, answerZh: reply };
+  }
+
+  const anthropicKey = process.env.ANTHROPIC_API_KEY?.trim();
+  if (anthropicKey) {
+    const reply = await askHaikuReadOnly(q, ctx, anthropicKey);
+    if (reply) return { source: 'claude', answerEn: reply, answerZh: reply };
+  }
+
+  // 3. Offline Qu-24 Tone / PEQ Advisor (zero-internet fallback for real church tone issues!)
+  if (/(刺耳|太尖|尖銳|harsh|piercing|shrill)/i.test(q)) {
+    return {
+      source: 'offline-tone-advisor',
+      answerEn:
+        'Harsh/piercing tone (Qu-24 PEQ tip): Select that channel → Processing → PEQ. Sweep HM (High-Mid) around 2.5–4 kHz with medium Q (width ~2.5) and cut -2 to -3.5 dB. For piano, also check 3–5 kHz; for vocals, check 3 kHz.',
+      answerZh:
+        '高音刺耳（Qu-24 PEQ 調整建議）：點選該軌 → Processing → PEQ，把 High-Mid (HM) 頻率轉到 2.5–4 kHz（寬度 Q 設中窄），衰減 -2 到 -3.5 dB。鋼琴特別常卡在 3–4.5 kHz；人聲常卡在 2.8–3.5 kHz（EQ 需在控台人工微調）。',
+    };
+  }
+
+  if (/(偏扁|太扁|單薄|厚一點|更厚|暖一點|thin|flat|warmer|fuller|body)/i.test(q)) {
+    return {
+      source: 'offline-tone-advisor',
+      answerEn:
+        'Thin vocal / needs more warmth (Qu-24 PEQ tip): 1) Check HPF isn’t set too high (keep around 100–120 Hz for female vocal, 80–100 Hz for male). 2) On PEQ Low-Mid (LM), gently boost +1.5 to +2.5 dB around 200–320 Hz for body. 3) If it still sounds nasal/flat, cut -1.5 dB around 1–1.5 kHz.',
+      answerZh:
+        '聲音偏扁 / 想要厚一點（Qu-24 PEQ 調整建議）：1) 先確認 HPF（高通濾波）沒切太高——女聲建議 100–120 Hz、男聲 80–100 Hz；2) 在 PEQ 的 Low-Mid (LM) 約 200–320 Hz 溫和補 +1.5 ~ +2.5 dB 增加厚實度；3) 若聽起來鼻音重或發扁，可在 1–1.5 kHz 小幅衰減 -1.5 dB。',
+    };
+  }
+
+  if (/(太悶|太糊|糊糊|濁|渾濁|muddy|boxy|boomy)/i.test(q)) {
+    return {
+      source: 'offline-tone-advisor',
+      answerEn:
+        'Muddy/boxy sound (Qu-24 PEQ tip): Engage HPF (100 Hz vocals/guitar, 80 Hz keys), cut -2 to -3 dB around 250–400 Hz on LM, and optionally add +1.5 dB shelf at 8–10 kHz for clarity.',
+      answerZh:
+        '聲音太悶 / 糊糊的（Qu-24 PEQ 調整建議）：開啟 HPF（人聲/吉他約 100 Hz、鍵盤約 80 Hz），在 PEQ Low-Mid 約 250–400 Hz 衰減 -2 ~ -3 dB 去掉渾濁感，必要時在 HF 8–10 kHz 輕補 +1.5 dB 增加清晰度。',
+    };
+  }
+
+  // 4. Offline Booth Runbook
   if (/(直播|obs|livestream|stream|mix\s*9|post[\s-]?fader)/i.test(q)) {
     return {
       source: 'offline-runbook',
@@ -88,71 +140,50 @@ export async function answerBoothQuestion(
     };
   }
 
-  // 4. Runbook: Feedback / ringing
   if (/(回授|嘯叫|尖叫|feedback|ringing|howling)/i.test(q)) {
     return {
       source: 'offline-runbook',
       answerEn:
-        'Feedback checklist: 1) Pull down the offending vocal/pulpit fader 2–3 dB immediately (or mute if unused). 2) Check if a second nearby mic was left unmuted. 3) On the Qu-24 desk, cut the ringing frequency on PEQ/GEQ (EQ is human-only for safety).',
+        'Feedback checklist: 1) Pull down the offending vocal/pulpit fader 2–3 dB immediately (or mute if unused). 2) Check if a second nearby mic was left unmuted. 3) On the Qu-24 desk, cut the ringing frequency on PEQ/GEQ.',
       answerZh:
-        '回授處理步驟：1) 先把該支麥克風推桿降 2–3 dB（若沒在使用直接靜音）；2) 檢查附近是否有多開的備用麥克風；3) 在 Qu-24 控台用 PEQ / GEQ 衰減嘯叫頻率（為安全起見，EQ 僅限人工在控台調整）。',
+        '回授處理步驟：1) 先把該支麥克風推桿降 2–3 dB（若沒在使用直接靜音）；2) 檢查附近是否有多開的備用麥克風；3) 在 Qu-24 控台用 PEQ / GEQ 衰減嘯叫頻率。',
     };
   }
 
-  // 5. Runbook: Clipping / red light / distortion
   if (/(破音|爆音|紅燈|clipping|clip|distort|peak)/i.test(q)) {
     return {
       source: 'offline-runbook',
-      answerEn: `Current peak is ${ctx.qu.peak.toFixed(1)} dB. Clipping happens at the preamp stage—turning down the fader won't fix preamp clipping. Lower the physical Gain knob on the Qu-24 desk until peaks sit around -12 to -6 dB.`,
+      answerEn: `Current peak is ${ctx.qu.peak.toFixed(1)} dB. Clipping happens at the preamp stage—lower the physical Gain knob on the Qu-24 desk until peaks sit around -12 to -6 dB.`,
       answerZh: `目前偵測峰值為 ${ctx.qu.peak.toFixed(1)} dB。破音通常發生在前級輸入，拉低推桿無法消除前級破音，請直接在 Qu-24 控台調降該軌的 Gain 旋鈕，讓輸入峰值落在 -12 至 -6 dB。`,
     };
   }
 
-  // 6. Runbook: Why can't AI change Gain / EQ / Phantom / Mute All?
   if (/(gain|eq|48v|phantom|幻象|增益|不能調|為什麼不|safety|安全)/i.test(q)) {
     return {
       source: 'offline-runbook',
       answerEn:
-        'By church safety policy (CLAUDE.md), preamp Gain, +48V phantom power, EQ, routing, scene recall, Main LR master, and Mute All are human-only on the Qu-24 desk. AI only performs readback-verified mutes and bounded ±2 dB fader nudges with Undo.',
+        'By church safety policy (CLAUDE.md), preamp Gain, +48V phantom power, EQ, routing, scene recall, Main LR master, and Mute All are human-only on the Qu-24 desk. AI guides you on exact frequencies/dB while only automating safe mutes and ±2 dB nudges.',
       answerZh:
-        '依照教會安全規範（CLAUDE.md），前級 Gain、+48V 幻象電源、EQ、路由、場景載入、總輸出與「全部靜音」都只能由人工在 Qu-24 控台操作；音控執事只執行經過讀回確認的單軌靜音與 ±2 dB 微調（並支援一鍵還原）。',
+        '依照教會安全規範（CLAUDE.md），前級 Gain、+48V 幻象電源、EQ、路由、場景載入、總輸出與「全部靜音」都只能由人工在 Qu-24 控台操作；音控執事會給你精準的調音頻段建議，並只自動執行讀回確認的靜音與 ±2 dB 微調。',
     };
   }
 
-  // 7. Runbook: Qu-24 TCP connection / Qu-Pad conflict
   if (/(連線|tcp|51325|qu-?pad|斷線|connect)/i.test(q)) {
     return {
       source: 'offline-runbook',
       answerEn:
-        'Qu-24 TCP MIDI (port 51325) allows only ONE control client at a time. Close Qu-Pad/Qu-You on other iPads before connecting from the Mac mini, and verify all 31 channels sync before enabling live control.',
+        'Qu-24 TCP MIDI (port 51325) allows only ONE control client at a time. Close Qu-Pad/Qu-You on other iPads before connecting, and verify all 31 channels sync before enabling live control.',
       answerZh:
-        'Qu-24 的 TCP MIDI（埠 51325）同時只允許一個控制端連線。從 Mac mini 連線前請先關閉其他 iPad 的 Qu-Pad，連線後會先以唯讀同步全部 31 軌，確認無誤再點「啟用實體控制」。',
+        'Qu-24 的 TCP MIDI（埠 51325）同時只允許一個控制端連線。連線前請先關閉其他 iPad 的 Qu-Pad，連線後會先以唯讀同步全部 31 軌，確認無誤再點「啟用實體控制」。',
     };
-  }
-
-  // 8. Optional online LLM fallback (Claude Haiku) if ANTHROPIC_API_KEY is set
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (apiKey) {
-    try {
-      const llmReply = await askHaikuReadOnly(q, ctx, apiKey);
-      if (llmReply) {
-        return {
-          source: 'llm',
-          answerEn: llmReply,
-          answerZh: llmReply,
-        };
-      }
-    } catch {
-      // Fall through cleanly to offline fallback
-    }
   }
 
   return {
     source: 'offline-runbook',
     answerEn:
-      'I am running in offline mode. I can answer live desk questions ("which channels are live?", "any alerts?"), booth troubleshooting (feedback, clipping, livestream Mix 9-10, Qu-24 TCP 51325), or execute safe mixer commands. Set ANTHROPIC_API_KEY to enable open-ended Claude Haiku Q&A when online.',
+      'Running in offline mode. I can answer live desk questions, EQ/tone tips (harsh, thin, muddy), and booth troubleshooting. Set GEMINI_API_KEY (free at aistudio.google.com) or OLLAMA_MODEL for open-ended AI coaching.',
     answerZh:
-      '目前為離線模式。你可以問我即時控台狀態（「現在哪幾軌沒靜音？」、「目前有什麼異常？」）、常見音控排解（回授、破音、直播 Mix 9-10、Qu-24 連線），或直接下控台指令。若連網時設定 ANTHROPIC_API_KEY，即可啟用線上 AI 深度問答。',
+      '目前為離線模式。你可以問我即時控台狀態、音色 EQ 建議（刺耳、偏扁、要厚一點、太悶）、或回授/直播排解。設定 GEMINI_API_KEY 或本地 OLLAMA_MODEL 即可啟用完整 AI 音控顧問。',
   };
 }
 
@@ -163,11 +194,17 @@ function getFaderDbText(ctx: QuestionContext, id: string): string {
   return db === null ? '--' : `${db.toFixed(1)} dB`;
 }
 
-async function askHaikuReadOnly(
-  question: string,
-  ctx: QuestionContext,
-  apiKey: string,
-): Promise<string | null> {
+function buildSystemPrompt() {
+  return (
+    'You are 音控執事 (Sound Deacon), a calm, practical, bilingual (Traditional Chinese & English) church live-sound & lighting coach for an Allen & Heath Qu-24 mixer and QLC+ lighting rig. ' +
+    'Reply in the same language as the user (default Traditional Chinese zh-TW). ' +
+    'When asked about tone/EQ problems (e.g. harsh piano, thin female vocal, needing warmth on a specific channel), give concrete, actionable Qu-24 PEQ / HPF / Compressor numbers (exact Hz, dB cut/boost, Q width, and step-by-step where to tap on the Qu-24 screen). ' +
+    'Keep answers concise (3–6 short bullet points max) so a Sunday volunteer can read and apply them immediately. ' +
+    'Never claim you automatically modified Gain, EQ, +48V, routing, scene recall, or Main LR—remind gently if relevant that EQ/Gain are adjusted by hand on the Qu-24.'
+  );
+}
+
+function buildUserContextPrompt(question: string, ctx: QuestionContext) {
   const summary = ctx.channels
     .map((c) => {
       const obs = ctx.qu.observed[c.ids[0]];
@@ -175,31 +212,107 @@ async function askHaikuReadOnly(
       return `${c.labelZh}/${c.labelEn} (${c.ids.join('+')}): ${obs?.muted ? 'MUTED' : 'LIVE'}, fader ${db} dB`;
     })
     .join('\n');
+  return `Live Qu-24 state (phase=${ctx.qu.phase}, peak=${ctx.qu.peak.toFixed(1)} dB, alerts=${ctx.alerts.length}):\n${summary}\n\nQuestion: ${question}`;
+}
 
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: 'claude-3-5-haiku-latest',
-      max_tokens: 300,
-      system:
-        'You are 音控執事 (Sound Deacon), a calm, concise bilingual (Traditional Chinese & English) church sound booth assistant for an Allen & Heath Qu-24 mixer. Answer in the same language as the user. Never claim you modified Gain, EQ, +48V, routing, scene recall, or Main LR—those are human-only on the desk. Keep answers practical and short for a live volunteer.',
-      messages: [
-        {
-          role: 'user',
-          content: `Current Qu-24 state (phase=${ctx.qu.phase}, peak=${ctx.qu.peak.toFixed(1)} dB, alerts=${ctx.alerts.length}):\n${summary}\n\nQuestion: ${question}`,
-        },
-      ],
-    }),
+async function askGeminiReadOnly(
+  question: string,
+  ctx: QuestionContext,
+  apiKey: string,
+): Promise<string | null> {
+  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: buildSystemPrompt() }] },
+    contents: [{ role: 'user', parts: [{ text: buildUserContextPrompt(question, ctx) }] }],
+    generationConfig: { maxOutputTokens: 600, temperature: 0.4 },
   });
-  if (!res.ok) return null;
-  const data = (await res.json()) as {
-    content?: { type: string; text?: string }[];
-  };
-  const text = data.content?.find((c) => c.type === 'text')?.text?.trim();
-  return text || null;
+
+  const urls = [
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+  ];
+
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        candidates?: {
+          content?: { parts?: { text?: string; thought?: boolean }[] };
+        }[];
+      };
+      const text = data.candidates?.[0]?.content?.parts
+        ?.filter((p) => !p.thought && typeof p.text === 'string')
+        .map((p) => p.text || '')
+        .join('')
+        .trim();
+      if (text) return text;
+    } catch {
+      // Try next endpoint or fall back to offline advisor
+    }
+  }
+  return null;
+}
+
+async function askOllamaReadOnly(
+  question: string,
+  ctx: QuestionContext,
+  model: string,
+): Promise<string | null> {
+  const host = process.env.OLLAMA_HOST?.trim() || 'http://127.0.0.1:11434';
+  try {
+    const res = await fetch(`${host}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        messages: [
+          { role: 'system', content: buildSystemPrompt() },
+          { role: 'user', content: buildUserContextPrompt(question, ctx) },
+        ],
+      }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { message?: { content?: string } };
+    return data.message?.content?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+async function askHaikuReadOnly(
+  question: string,
+  ctx: QuestionContext,
+  apiKey: string,
+): Promise<string | null> {
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: 'claude-3-5-haiku-latest',
+        max_tokens: 400,
+        system: buildSystemPrompt(),
+        messages: [
+          { role: 'user', content: buildUserContextPrompt(question, ctx) },
+        ],
+      }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      content?: { type: string; text?: string }[];
+    };
+    return data.content?.find((c) => c.type === 'text')?.text?.trim() || null;
+  } catch {
+    return null;
+  }
 }

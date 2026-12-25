@@ -107,12 +107,15 @@ export function parseVoiceCommand(
     };
   }
 
-  // 1. Detect explicit questions FIRST if they are clearly asking "why/how/which/what"
-  //    (e.g. "為什麼不能調 Gain?" should be answered as a question, not just blocked as an attempt!)
+  // 1. Detect explicit questions OR tone/EQ sound-advice requests FIRST
+  //    (e.g. "鋼琴高音刺耳", "女生聲音有點扁", "主領聲音要厚一點", "為什麼不能調 Gain?")
   const isQuestion =
     /[?？]$/.test(text) ||
     /^(why|how|what|which|who|where|is\s+the|are\s+the|can\s+you)\b/i.test(text) ||
     /(為什麼|怎麼|如何|哪幾軌|哪一軌|有哪些|什麼意思|有沒有|現在幾|怎麼辦|請問|幫我查)/i.test(
+      text,
+    ) ||
+    /(刺耳|太尖|太扁|偏扁|單薄|厚一點|更厚|太悶|太糊|糊糊的|濁|齒音|毛邊|太乾|回音|空間感|建議|harsh|thin|muddy|boxy|warmer|fuller|brighter|sibilan)/i.test(
       text,
     );
 

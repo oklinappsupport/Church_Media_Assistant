@@ -311,7 +311,11 @@ export class AssistantEngine {
       hold: this.hold,
       monitorEnabled: this.monitor.enabled,
       wakeWord: this.wakeWord,
-      aiOnlineHint: Boolean(process.env.ANTHROPIC_API_KEY),
+      aiOnlineHint: Boolean(
+        process.env.GEMINI_API_KEY ||
+          process.env.OLLAMA_MODEL ||
+          process.env.ANTHROPIC_API_KEY,
+      ),
       channelConfig: this.channelMap,
       sundayPreset: this.sundayPreset,
       channels,
