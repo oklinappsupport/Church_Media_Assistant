@@ -5,6 +5,7 @@ import {
   extractWakeCommand,
   parseVoiceCommand,
 } from '../src/assistant/voice-intent.ts';
+import { extractEmbeddedAction } from '../src/assistant/question-hub.ts';
 import { validateChannelMap } from '../src/assistant/channel-map.ts';
 import { AssistantEngine } from '../src/assistant/assistant-engine.ts';
 import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
@@ -48,6 +49,14 @@ import { BackgroundBalanceMonitor } from '../src/qu/balance-monitor.ts';
   assert.equal(q1.kind, 'question');
   const q2 = parseVoiceCommand('為什麼不能調 Gain？');
   assert.equal(q2.kind, 'question');
+
+  // Embedded safe action extraction from LLM replies
+  const extracted = extractEmbeddedAction(
+    '已幫你微調鋼琴音量 -2 dB。\n<ACTION>{"type":"nudge_fader","ids":["ch9","ch10"],"deltaDb":-2,"labelEn":"Keys -2 dB","labelZh":"鋼琴 -2 dB"}</ACTION>',
+  );
+  assert.equal(extracted.cleanText, '已幫你微調鋼琴音量 -2 dB。');
+  assert.equal(extracted.action?.type, 'nudge_fader');
+  assert.deepEqual(extracted.action?.ids, ['ch9', 'ch10']);
 
   // Hard-blocked desk-only actions (CLAUDE.md safety rules)
   for (const dangerous of [

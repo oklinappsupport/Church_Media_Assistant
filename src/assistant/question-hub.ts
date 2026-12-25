@@ -1,4 +1,5 @@
 import type { ChannelTarget } from './channel-map.ts';
+import type { ApprovedAction } from './safety-guard.ts';
 import type { MonitorAlert } from '../qu/balance-monitor.ts';
 import type { QuSessionState } from '../qu/qu-session.ts';
 import { rawDb } from '../qu/qu-protocol.ts';
@@ -13,6 +14,7 @@ export type QuestionContext = {
 export type QuestionAnswer = {
   answerEn: string;
   answerZh: string;
+  proposedAction?: ApprovedAction;
   source:
     | 'offline-diagnostics'
     | 'offline-runbook'
@@ -80,10 +82,19 @@ export async function answerBoothQuestion(
   }
 
   // 2. Try configured LLM first for nuanced sound engineering / tone / EQ coaching
+  //    AND optional safe whitelisted action execution (mute / ±2 dB fader / cue mode).
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   if (geminiKey) {
     const reply = await askGeminiReadOnly(q, ctx, geminiKey);
-    if (reply) return { source: 'gemini', answerEn: reply, answerZh: reply };
+    if (reply) {
+      const { cleanText, action } = extractEmbeddedAction(reply);
+      return {
+        source: 'gemini',
+        answerEn: cleanText,
+        answerZh: cleanText,
+        proposedAction: action,
+      };
+    }
   }
 
   const ollamaModel = process.env.OLLAMA_MODEL?.trim();
@@ -196,12 +207,38 @@ function getFaderDbText(ctx: QuestionContext, id: string): string {
 
 function buildSystemPrompt() {
   return (
-    'You are 音控執事 (Sound Deacon), a calm, practical, bilingual (Traditional Chinese & English) church live-sound & lighting coach for an Allen & Heath Qu-24 mixer and QLC+ lighting rig. ' +
+    'You are 音控執事 (Sound Deacon), a calm, practical, bilingual (Traditional Chinese & English) church live-sound & lighting assistant for an Allen & Heath Qu-24 mixer and QLC+ lighting rig. ' +
     'Reply in the same language as the user (default Traditional Chinese zh-TW). ' +
-    'When asked about tone/EQ problems (e.g. harsh piano, thin female vocal, needing warmth on a specific channel), give concrete, actionable Qu-24 PEQ / HPF / Compressor numbers (exact Hz, dB cut/boost, Q width, and step-by-step where to tap on the Qu-24 screen). ' +
-    'Keep answers concise (3–6 short bullet points max) so a Sunday volunteer can read and apply them immediately. ' +
-    'Never claim you automatically modified Gain, EQ, +48V, routing, scene recall, or Main LR—remind gently if relevant that EQ/Gain are adjusted by hand on the Qu-24.'
+    'When asked about tone/EQ/compressor problems (e.g. harsh piano, thin female vocal, needing warmth), give concrete Qu-24 PEQ / HPF / Compressor numbers (Hz, dB, Q) and remind that EQ/Gain/Compressor are adjusted by hand on the Qu-24 screen (safety rule). ' +
+    'HOWEVER, if the user is asking for a safe mixer/lighting adjustment that you CAN execute directly (channel mute/unmute, ±1 or ±2 dB fader nudge, sermon/worship mode, or undo), explain concisely what you are doing AND append a single JSON line at the very end wrapped in <ACTION>{...}</ACTION> using ONLY one of these schemas:\n' +
+    '- {"type":"mute","ids":["ch1"],"muted":false,"labelEn":"Unmute Pastor","labelZh":"取消靜音：牧師麥克風"}\n' +
+    '- {"type":"nudge_fader","ids":["ch9","ch10"],"deltaDb":-2,"labelEn":"Keys -2 dB","labelZh":"鋼琴 -2 dB"}\n' +
+    '- {"type":"scene_cue","cue":"sermon","labelEn":"Sermon mode","labelZh":"講道模式"}\n' +
+    '- {"type":"undo"}\n' +
+    'Rules: deltaDb MUST be between -2 and +2; NEVER output <ACTION> for Gain, EQ, +48V, routing, scene recall, Main LR, or Mute All. Keep replies concise (3-5 short bullets max).'
   );
+}
+
+export function extractEmbeddedAction(rawText: string): {
+  cleanText: string;
+  action?: ApprovedAction;
+} {
+  const match = rawText.match(/<ACTION>\s*(\{[\s\S]*?\})\s*<\/ACTION>/i);
+  if (!match) return { cleanText: rawText.trim() };
+  const cleanText = rawText.replace(match[0], '').trim();
+  try {
+    const parsed = JSON.parse(match[1]) as ApprovedAction;
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      ['mute', 'nudge_fader', 'scene_cue', 'undo'].includes(parsed.type)
+    ) {
+      return { cleanText, action: parsed };
+    }
+  } catch {
+    // Ignore malformed action JSON; return clean advice text only
+  }
+  return { cleanText };
 }
 
 function buildUserContextPrompt(question: string, ctx: QuestionContext) {

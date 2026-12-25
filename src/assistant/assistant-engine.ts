@@ -583,6 +583,21 @@ export class AssistantEngine {
         alerts: this.monitor.getAlerts(),
         hold: this.hold,
       });
+
+      // If Gemini proposed a safe whitelisted action, run it through safety-guard + QuSession readback!
+      let finalEn = qa.answerEn;
+      let finalZh = qa.answerZh;
+      let actionStatus: ChatMessage['status'] = 'question';
+      if (qa.proposedAction) {
+        const execRes = await this.executeAction(
+          qa.proposedAction,
+          via === 'voice' ? 'voice' : 'ui',
+        );
+        actionStatus = execRes.ok ? 'ok' : execRes.blocked ? 'blocked' : 'error';
+        finalEn = `${qa.answerEn}\n\n[Executed] ${execRes.replyEn}`;
+        finalZh = `${qa.answerZh}\n\n【已同步執行】${execRes.replyZh}`;
+      }
+
       this.addActivity(
         via === 'voice' ? 'voice' : 'ui',
         'info',
@@ -592,16 +607,17 @@ export class AssistantEngine {
       this.addMessage({
         role: 'assistant',
         via,
-        status: 'question',
-        textEn: qa.answerEn,
-        textZh: qa.answerZh,
+        status: actionStatus,
+        textEn: finalEn,
+        textZh: finalZh,
       });
       return {
         ok: true,
         kind: 'question',
         triggered: true,
-        replyEn: qa.answerEn,
-        replyZh: qa.answerZh,
+        replyEn: finalEn,
+        replyZh: finalZh,
+        action: qa.proposedAction,
       };
     }
 

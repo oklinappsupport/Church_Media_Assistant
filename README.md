@@ -8,8 +8,9 @@ A Mac-based assistant that helps run a Sunday worship service while a human supe
 
 The supervisor watches and uses **Go / Hold / Back**, voice talkback + question hub (**「音控執事」**), and background balance suggestions from a browser on the Mac mini or a phone/iPad on church Wi-Fi.
 
-- Design and build order: [docs/SERVICE_AUTOPILOT_PLAN.md](docs/SERVICE_AUTOPILOT_PLAN.md)
+- Setup & full usage reference (MacBook / Gemini CLI): [docs/SETUP.md](docs/SETUP.md)
 - Church test checklist & log push-back guide: [docs/CHURCH_TEST_GUIDE.md](docs/CHURCH_TEST_GUIDE.md)
+- Design and build order: [docs/SERVICE_AUTOPILOT_PLAN.md](docs/SERVICE_AUTOPILOT_PLAN.md)
 - Safety rules & notes: [CLAUDE.md](CLAUDE.md)
 
 **Status:** Qu-24 protocol ported + **「音控執事」** local web app (byte-level Qu-24 simulator, real Qu-24 TCP `51325`, editable Channel Patch & Alias Editor, unified Voice Talkback + Question Hub, safety guard, and background balance monitor).
